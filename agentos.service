@@ -1,0 +1,11 @@
+[Unit]
+Description=agentos control program
+
+[Service]
+ExecStart=%h/.local/bin/agentos
+ExecStopPost=-/usr/bin/systemctl --user kill --signal=KILL agentos-agent-*.scope
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

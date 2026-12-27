@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent home screen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f7f3ee;--dim:#cfc8d3;--line:rgba(255,255,255,.2);--a:.62;--blur:22px;--acc:#ff8a68;--on:#1d1014;--fg:#fff;--size:16px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);background:var(--flat,#24172e);font:var(--size)/1.45 "Schibsted Grotesk",system-ui,sans-serif;overflow:hidden}
+h2,h3,p{margin:0}h2{font-size:1em;font-weight:600}h3{font-size:1.06em;font-weight:600}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:none;font-weight:600;cursor:pointer}
+button:hover{background:rgba(255,255,255,.1)}
+.pri,.pri:hover{background:var(--acc);border-color:var(--acc);color:var(--on)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,textarea,pre{font-family:ui-monospace,Menlo,monospace;font-size:.875em}
+code{overflow-wrap:anywhere}
+.dim{color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.glass{background:rgba(24,17,31,var(--a));-webkit-backdrop-filter:blur(var(--blur)) saturate(1.3);backdrop-filter:blur(var(--blur)) saturate(1.3);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+#wall{position:fixed;inset:0;width:100%;height:100%}
+.flat #wall{display:none}
+#desk{position:fixed;inset:0;width:100%;height:100%;border:0;border-radius:0;background:none;cursor:text}
+#desk:focus-visible{outline-offset:-6px}
+#clock{position:fixed;top:7vh;inset-inline:0;text-align:center;font-size:clamp(56px,10vw,112px);line-height:1;font-weight:500;letter-spacing:-.03em;color:var(--fg);pointer-events:none}
+#hint{position:fixed;bottom:34px;inset-inline:0;text-align:center;color:var(--fg);pointer-events:none}
+/* type bar */
+#bar{position:fixed;z-index:3;left:50%;top:44%;width:min(680px,calc(100vw - 32px));transform:translate(-50%,-50%);padding:8px;transition:opacity .16s,transform .16s}
+.b-top #bar{top:90px;transform:translate(-50%,0)}
+.b-bottom #bar{top:auto;bottom:36px;transform:translate(-50%,0)}
+#bar.off{opacity:0;visibility:hidden;scale:.97}
+#bar form{display:flex;gap:8px}
+#say{flex:1;min-height:56px;padding:0 16px;font-size:max(1.2em,16px);background:none;border:0;outline:0}
+#say::placeholder{color:var(--dim)}
+#bar form button{border-radius:15px;min-width:64px}
+#heard:not(:empty){padding:12px 16px 10px;display:grid;gap:8px;border-top:1px solid var(--line);margin-top:8px}
+/* pop-up */
+#pop{position:fixed;z-index:2;left:50%;bottom:32px;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));padding:18px 20px;display:grid;gap:10px;animation:up .25s}
+.b-bottom #pop{bottom:auto;top:84px}
+#pop:empty{display:none}
+#pop h3{font-size:1.3em;line-height:1.2}
+@keyframes up{from{opacity:0;translate:0 16px}}
+/* panel */
+#tab{position:fixed;z-index:5;top:18px;right:18px;width:48px;height:48px;padding:0;border-radius:15px;display:grid;place-items:center}
+.p-left #tab{right:auto;left:18px}
+#tab i{position:absolute;top:-3px;right:-3px;width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid #1b1421}
+#panel{position:fixed;z-index:4;inset-block:0;right:0;width:min(400px,100vw);border-radius:0;border-block:0;padding:84px 24px 24px;overflow-y:auto;transition:transform .22s,visibility .22s}
+.p-left #panel{right:auto;left:0}
+#panel.off{transform:translateX(100%);visibility:hidden}
+.p-left #panel.off{transform:translateX(-100%)}
+#panel section{margin-bottom:28px}
+#panel h2{color:var(--dim);font-weight:500;margin-bottom:4px}
+.ag{width:100%;text-align:left;border:0;border-radius:0;padding:12px 0 6px;font-weight:400;display:block}
+.ag:hover{background:none}
+.st{display:flex;gap:3px;margin-top:9px}.st i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}.st .d{background:var(--ink)}.st .n{background:var(--acc)}
+.more{padding:6px 0 12px;display:grid;gap:10px}
+.more ol{margin:0;padding-left:20px}
+.cm{display:block;padding:7px 0;border-bottom:1px solid var(--line)}
+@media(min-width:900px){.open #pop{left:calc(50% - 200px)}.open.p-left #pop{left:calc(50% + 200px)}}
+/* settings file */
+#file{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:20px;display:grid;gap:12px;overflow:auto}
+#file[hidden]{display:none}
+textarea{width:100%;height:min(330px,46vh);padding:14px;font-size:16px;line-height:1.55;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;resize:none;white-space:pre;overflow:auto}
+/* dashboard layout */
+#dash{display:none}
+.dash{overflow:auto!important}
+.dash #desk,.dash #hint,.dash #pop,.dash #clock{display:none}
+.dash #stage{position:relative;max-width:1160px;margin:auto;padding:84px 24px 56px}
+.dash #stage::before{content:"What do you want done?";display:block;font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:600;color:var(--fg);margin-bottom:18px}
+.dash #bar,.dash #bar.off{position:static;transform:none;width:auto;opacity:1;visibility:visible;scale:1;transition:none}
+.dash #dash{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;margin-top:16px}
+.card{padding:24px;display:grid;gap:12px;align-content:start}
+.hot{background:var(--acc);color:var(--on);border-color:transparent}
+.hot button{border-color:currentColor}.hot .pri{background:var(--on);color:var(--acc)}
+.hot h3{font-size:1.8em;line-height:1.1}
+.wide{grid-column:1/-1}
+@media(max-width:700px){.dash #dash{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+pre{margin:0;max-height:260px;overflow:auto;padding:12px;border-radius:12px;background:rgba(0,0,0,.35);white-space:pre-wrap;overflow-wrap:anywhere}.plus{color:#ffd2a8}.minus{color:#ff9d8f}#pop{max-height:calc(100vh - 120px);overflow:auto}
+</style>
+</head>
+<body>
+<svg id="wall" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:var(--w0)"/><stop offset=".72" style="stop-color:var(--w1)"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h1600v900H0z"/><circle cx="1040" cy="420" r="92" style="fill:var(--w2)"/>
+<path style="fill:var(--w3)" d="M0 560C180 500 300 470 470 520S760 600 930 530s330-90 470-30 160 50 200 40v360H0z"/>
+<path style="fill:var(--w4)" d="M0 650c220-70 380 10 560 20s300-90 520-70 340 90 520 50v250H0z"/>
+<path style="fill:var(--w5)" d="M0 730c160 10 340-60 560-40s380 90 600 70 300-70 440-60v200H0z"/>
+<path style="fill:var(--w6)" d="M0 830c260-60 460-30 720-10s560 30 880-40v120H0z"/></svg>
+<button id="desk" aria-label="Open the type bar"></button>
+<div id="clock" hidden></div>
+<p id="hint">Click anywhere, or just start typing</p>
+<div id="stage">
+<div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button class="pri">Go</button></form><div id="heard" aria-live="polite"></div></div>
+<main id="dash"></main>
+</div>
+<div id="pop" class="glass" aria-live="polite"></div>
+<button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg><i id="dot"></i></button>
+<aside id="panel" class="glass off" aria-label="Agents and commands"></aside>
+<div id="file" class="glass" role="dialog" aria-labelledby="ft" hidden>
+<div class="row" style="justify-content:space-between"><h3 id="ft">screen.conf</h3><button data-do="closefile" id="fx">Close</button></div>
+<p class="dim">This file is your whole home screen. Change a line and watch it update.</p>
+<textarea id="conf" aria-label="Screen settings" spellcheck="false" autocapitalize="off"></textarea>
+<p id="err" class="dim" aria-live="polite"></p>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),root=document.documentElement;
+/* ---- the settings file ---- */
+const WALL={dusk:['#3a2a4e','#ee9673','#ffdcae','#b05d6c','#784360','#492b4e','#271932','#fff'],night:['#0c1524','#2b4a64','#e4ebf1','#24404f','#193040','#11212f','#0a141e','#fff'],mist:['#cfdada','#f4efe9','#ffffff','#b4c3c4','#8ea2a5','#677c81','#425459','#1d282b']};
+const isColor=c=>typeof c==='string'&&!/[;(){}]/.test(c)&&CSS.supports('color',c);
+const one=(...o)=>[v=>o.includes(v)?v:null,o.join(', ')],num=(a,b)=>[v=>/^\d+$/.test(v)?Math.min(b,Math.max(a,+v)):null,`a number from ${a} to ${b}`];
+const KEYS={
+layout:['bare',...one('bare','dashboard'),'bare or dashboard'],
+background:['dusk',v=>WALL[v]||isColor(v)?v:null,'dusk, night, mist or a color','dusk, night, mist, or any color'],
+accent:['#ff8a68',v=>isColor(v)?v:null,'a color','color of main buttons'],
+glass:[62,...num(50,100),'how solid the glass is, 50 to 100'],
+blur:[22,...num(0,40),'how blurry the glass is, 0 to 40'],
+bar:['center',...one('top','center','bottom'),'top, center or bottom'],
+panel:['right',...one('left','right'),'left or right'],
+clock:['off',...one('on','off'),'on or off'],
+text:[16,...num(14,22),'text size, 14 to 22']};
+const base=()=>Object.fromEntries(Object.entries(KEYS).map(([k,v])=>[k,v[0]]));
+const write=c=>'# agentpi home screen\n\n'+Object.keys(KEYS).map(k=>`${(k+' = '+c[k]).padEnd(24)}# ${KEYS[k][3]}`).join('\n')+'\n';
+const read=t=>{const c=base(),bad=[];t.split('\n').forEach((l,i)=>{l=l.trim();if(!l||l[0]==='#')return;const m=l.match(/^(\w+)\s*=\s*(#?[^#]+)/),k=m?.[1].toLowerCase();if(!m||!Object.hasOwn(KEYS,k))return bad.push(`Line ${i+1}: I don’t know this setting.`);const v=KEYS[k][1](m[2].trim().toLowerCase());v===null?bad.push(`Line ${i+1}: ${k} should be ${KEYS[k][2]}.`):c[k]=v});return{c,bad}};
+const px=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+const light=c=>{px.fillStyle='#000';px.fillStyle=c;px.fillRect(0,0,1,1);const[r,g,b]=px.getImageData(0,0,1,1).data;return(r*299+g*587+b*114)/1000>140};
+function paint(){
+ const c=S.conf,w=WALL[c.background],b=document.body,p=(k,v)=>root.style.setProperty(k,v);
+ b.className=[S.panel&&'open',c.layout==='dashboard'&&'dash',!w&&'flat','b-'+c.bar,'p-'+c.panel].filter(Boolean).join(' ');
+ if(w)w.slice(0,7).forEach((x,i)=>p('--w'+i,x));
+ p('--flat',w?w[6]:c.background);p('--fg',w?w[7]:light(c.background)?'#1b1720':'#fff');
+ p('--acc',c.accent);p('--on',light(c.accent)?'#1d1014':'#fff');p('--a',c.glass/100);p('--blur',c.blur+'px');p('--size',c.text+'px');
+ $('clock').hidden=c.clock!=='on';}
+/* ---- real agents, from the Pi ---- */
+const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
+let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},lost:false,diff:null};
+const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
+const B=(d,t,c='',w='')=>`<button id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
+const busy=a=>a.state==='run'||a.state==='need';
+const bar=a=>`<span class="st" role="img" aria-label="${a.steps.length} steps so far">${a.steps.slice(-12).map((_,i,x)=>`<i class="${i===x.length-1&&busy(a)?'n':'d'}"></i>`).join('')}</span>`;
+const say1=a=>a.undone?'Undone':a.state==='need'?'Waiting for your answer':a.state==='stop'?'Stopped':a.state==='fail'?'Ran into a problem':a.state==='done'?'Finished'+(a.files.length?', '+nf(a.files.length)+' changed':''):a.steps.at(-1)||'Starting';
+const ends=(a,w)=>busy(a)?B('stop '+a.id,'Stop','',w):a.files.length?a.undone?B('redo '+a.id,'Put changes back','',w):B('undo '+a.id,'Undo','',w):'';
+const cmdText=q=>q.kind==='write'?`<p>${esc(q.why)}</p>`:`<pre>${esc(q.why)}</pre>`;
+const ask1=(a,w)=>`<p>${esc(a.name)}</p><h3>${esc(a.q.title)}</h3>${cmdText(a.q)}<div class="row">${B('yes '+a.id,'Allow once','pri',w)}${B('no '+a.id,'Don’t allow','',w)}</div>`;
+const color=d=>d.split('\n').filter(l=>!/^(index|diff|new file|deleted file|\+\+\+ \/dev|--- \/dev|--- a)/.test(l)).map(l=>`<span class="${l[0]==='+'?'plus':l[0]==='-'?'minus':''}">${esc(l)}</span>`).join('\n');
+const row=a=>`<button class="ag" id="o-${a.id}" data-do="open ${a.id}" aria-expanded="${S.open===a.id}"><h3>${esc(a.name)}</h3><span class="dim">${esc(say1(a))}</span>${busy(a)?bar(a):''}</button>${S.open===a.id?`<div class="more">${a.result?`<p>${esc(a.result)}</p>`:''}<p class="dim">${esc(a.task)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${a.files.length?`<p>${a.files.slice(0,12).map(f=>`${esc(f[0])} <span class="dim">+${f[1]} −${f[2]}</span>`).join('<br>')}</p>`:''}<p class="dim">Files outside its project: only through a command you allow<br>${Object.keys(PN).map(k=>PN[k]+': '+LV[a.perm[k]]).join('<br>')}</p>${a.state==='need'?ask1(a,'p-'):''}<div class="row">${ends(a,'p-')}${a.files.length?B('diff '+a.id,S.diff?.id===a.id?'Hide changes':'See changes','','p-'):''}</div>${S.diff?.id===a.id?`<pre>${color(S.diff.text)}</pre>`:''}</div>`:''}`;
+let popped='',panelHTML='',dashHTML='';
+function draw(){
+ const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard';
+ const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${B('cancel','Cancel')}</div>`:''}`:'';
+ if($('heard').dataset.h!==hh){$('heard').dataset.h=hh;$('heard').innerHTML=hh}
+ $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
+ const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
+ $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
+ const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}${B('file','Open screen.conf','','x-')}`;
+ if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
+ const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
+ if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
+ if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true})}
+const tell=(cmd,text,x)=>{S.heard={cmd,text,...x}};
+const openBar=()=>{S.bar=S.used=true;draw();$('say').focus()};
+/* ---- talking to the Pi ---- */
+async function send(cmd,args={}){
+ try{const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Agentos':'1'},body:JSON.stringify({cmd,args})});return await r.json()}
+ catch{return{error:'I can’t reach the Pi right now.'}}}
+async function run(cmd,args={},label=cmd){
+ const r=await send(cmd,args);
+ tell(r.error?'':label,r.error||r.text,r.confirm?{act:{cmd,args,label},verb:r.confirm}:{});
+ await poll();return r}
+let confText=null,polling=null;
+function poll(){return polling??=(async()=>{
+ try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;S.lost=false;
+  if(s.conf!==confText&&$('file').hidden&&!saving){confText=s.conf;S.conf=read(s.conf).c;paint()}}
+ catch{S.lost=true}
+ polling=null;draw()})()}
+let saving=0;
+async function save(what){saving++;confText=write(S.conf);const r=await send('screen.set',{text:confText,what});saving--;if(r.error)tell('',r.error);poll()}
+/* ---- changing the look ---- */
+function look(ch,text){S.past.push({...S.conf});S.conf={...S.conf,...ch};S.look=true;paint();save(Object.entries(ch).map(([k,v])=>k+'='+v).join(' '));tell('screen.set '+Object.entries(ch).map(([k,v])=>k+'='+v).join(' '),text+' Say “undo” to go back.')}
+function restyle(l){
+ const c=S.conf,v=/^(please )?(make|change|set|switch|use|turn|move|put|show|hide|add|remove|go|give|i want)\b/.test(l),last=l.replace(/[.!?]+$/,'').split(/\s+/).pop();
+ if(/^(open|show|edit)\b.*(settings|config|conf|text) ?file|screen\.conf/.test(l)){tell('screen.open','This is the file behind your screen.');openFile();return 1}
+ if(!v&&!/^reset\b/.test(l))return 0;
+ if(/^reset\b.*(screen|look|everything)/.test(l)){look(base(),'Back to how it came.');return 1}
+ if(/look like.*(mockup|dashboard|first|old)|dashboard (layout|look|view)/.test(l)){look({layout:'dashboard',background:'#1d1922'},'Here’s the dashboard look.');return 1}
+ if(/\b(bare|empty|minimal|simple)\b.*(screen|again|look|layout|bones)|go back to (the )?(bare|empty|minimal)/.test(l)){look({layout:'bare',background:'dusk'},'Back to the bare screen.');return 1}
+ let m;
+ if((m=l.match(/\bpanel\b.*\b(left|right)\b/))){look({panel:m[1]},`The panel now opens from the ${m[1]}.`);return 1}
+ if((m=l.match(/\bbar\b.*\b(top|bottom|center|middle)\b/))){const b=m[1]==='middle'?'center':m[1];look({bar:b},`The bar now opens at the ${b}.`);return 1}
+ if(/\bglass\b|see.?through|transparen/.test(l)){const g=Math.min(100,Math.max(50,c.glass+(/dark|solid|less (see|trans)/.test(l)?16:-12)));look({glass:g},g>c.glass?'The glass is more solid.':'The glass is clearer.');return 1}
+ if(/\b(background|wallpaper)\b/.test(l)){if(WALL[last]||isColor(last))look({background:last},`Background changed to ${last}.`);else tell('','I can use dusk, night, mist, or any color name.');return 1}
+ if(/\b(accent|buttons?)\b/.test(l)&&isColor(last)){look({accent:last},`Main buttons are now ${last}.`);return 1}
+ if(/^(please )?(show|hide|add|remove|turn (on|off))\b.*\bclock\b[.!]?$/.test(l)){const on=!/hide|remove|off/.test(l);look({clock:on?'on':'off'},on?'Clock is on.':'Clock is off.');return 1}
+ if((m=l.match(/\btext\b.*\b(bigger|larger|smaller)\b/))){look({text:Math.min(22,Math.max(14,c.text+(m[1]==='smaller'?-2:2)))},`Text is ${m[1]}.`);return 1}
+ return 0}
+function openFile(){$('file').hidden=false;$('conf').value=write(S.conf);$('err').textContent='';S.panel=false;S.past.push({...S.conf});$('conf').focus();$('conf').setSelectionRange(0,0)}
+function closeFile(){$('file').hidden=true;const p=S.past[S.past.length-1];if(p&&write(p)===write(S.conf))S.past.pop();else{S.look=true;save('from=screen.conf');tell('screen.set from=screen.conf','Saved your screen file.')}$('tab').focus()}
+/* ---- understanding a request ---- */
+const named=a=>`agent="${a.name}"`;
+async function hear(t){
+ const l=t.toLowerCase(),find=n=>S.agents.find(a=>new RegExp('\\b'+n(a).replace(/[^\w ]/g,'.')+'\\b').test(l)),a=find(a=>a.name.toLowerCase())||find(a=>a.name.toLowerCase().split(' ')[0]),need=by('need'),on=by('run','need');
+ const wasLook=S.look;S.look=false;
+ if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
+ if(restyle(l))return;
+ if(/^(undo|revert)\b/.test(l)){const x=a||S.agents.find(x=>!busy(x)&&x.files.length&&!x.undone);return x?run('changes.undo',{agent:x.id},'changes.undo '+named(x)):tell('','There’s nothing to undo.')}
+ if(/^(stop|cancel|pause)\b/.test(l)){const x=a||(on.length===1&&on[0]);return x?run('agent.stop',{agent:x.id},'agent.stop '+named(x)):tell('',on.length?'Which agent? '+on.map(r=>r.name).join(' or ')+'.':'No agents are working.')}
+ if(/^(yes|allow|no|don.?t allow)\b/.test(l)&&l.split(' ').length<4)return tell('',need.length?'Use the pop-up to answer, so you can see exactly what you’re allowing.':'Nothing is asking right now.');
+ if(/^(never|always|don.?t) (let|allow)\b/.test(l)){const k=/internet|online|web/.test(l)?'net':/command/.test(l)?'run':/file/.test(l)?'write':null;return a&&k?run('permission.set',{agent:a.id,area:k,level:l[0]==='a'?'yes':'no'},'permission.set '+named(a)):tell('','Say which agent, and whether you mean files, commands or the internet.')}
+ if(/^(how (hot|much)|is the pi)|temperature|memory left/.test(l))return run('system.status');
+ if(/^(list|show|what are)\b.*\bprojects\b/.test(l))return run('project.list');
+ if(/^(what|who|does|is|anything)\b.*(running|happening|working|need|going)/.test(l))return tell('agent.list',(on.map(r=>`${r.name}: ${say1(r).toLowerCase()}`).join('. ')||'Nothing is working right now')+'.');
+ if(/^(open|show)\b/.test(l)&&a){S.panel=true;S.open=a.id;S.bar=false;return}
+ let task=t.replace(/^(please )?(start|run) an agent (that|to|on|for) /i,''),same;
+ for(const x of S.agents){const m=t.match(new RegExp('^(in|on|for) (the |my )?'+x.name.replace(/[^\w ]/g,'.')+'[,: ]+(.+)','i'));if(m){same=x;task=m[3];break}}
+ return run('agent.start',same?{task,agent:same.id}:{task},'agent.start'+(same?` project="${same.name}"`:''))}
+const answer=async(id,reply)=>{const a=get(id);if(!a?.q)return;const r=await send('agent.answer',{agent:id,reply,title:a.q.title,why:a.q.why});if(r.error)tell('',r.error);else if(!S.bar)S.heard=null;else tell('agent.answer '+named(a),r.text);await poll()};
+const ask=(cmd,id)=>{S.panel=false;S.bar=S.used=true;return run(cmd,{agent:id},cmd+' '+named(get(id)))};
+const act={
+ panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
+ yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
+ redo:id=>run('changes.restore',{agent:id},'changes.restore '+named(get(id))),
+ diff:async id=>{if(S.diff?.id===id){S.diff=null;return}const r=await send('changes.show',{agent:id});S.diff={id,text:r.error||r.diff}},
+ cancel:()=>{S.heard=null},confirm:()=>{const{cmd,args,label}=S.heard.act;return run(cmd,{...args,confirmed:true},label)}};
+let working=false;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel'].includes(k)&&S.bar)$('say').focus()});
+$('desk').addEventListener('click',()=>{if(S.bar||S.panel){S.bar=S.panel=false;S.heard=null;draw()}else openBar()});
+$('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;working=true;$('say').value='';try{await hear(t)}finally{working=false}draw()});
+$('conf').addEventListener('input',()=>{const{c,bad}=read($('conf').value);S.conf=c;$('err').textContent=bad[0]||'';paint();draw()});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(!$('file').hidden)closeFile();else if(S.panel)S.panel=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
+ if(e.key.length!==1||e.key===' '||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+ S.panel=false;openBar()});
+const clock=()=>{const n=new Date();$('clock').textContent=(n.getHours()%12||12)+':'+String(n.getMinutes()).padStart(2,'0')};
+paint();clock();setInterval(clock,5000);
+(async function loop(){await poll();setTimeout(loop,document.hidden?4000:1000)})();
+}
+</script>
+</body>
+</html>

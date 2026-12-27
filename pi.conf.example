@@ -1,0 +1,3 @@
+# Copy this to pi.conf and fill in your own Pi. pi.conf is never committed.
+PI=you@agentpi.local
+PI_KEY=$HOME/.ssh/id_ed25519

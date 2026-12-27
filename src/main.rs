@@ -1,0 +1,293 @@
+//! agentos: one list of commands that the screen, and later your voice, both use.
+mod agent;
+mod policy;
+mod undo;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::ChildStdin;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::{env, fs, thread};
+use tiny_http::{Header, Method, Request, Response, Server};
+use undo::Undo;
+
+const SCREEN: &str = include_str!("screen.html");
+const PORT: u16 = 7777;
+const MAX_WORKING: usize = 2;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Perms { pub write: String, pub run: String, pub net: String }
+impl Default for Perms {
+    fn default() -> Self { Perms { write: "ask".into(), run: "ask".into(), net: "ask".into() } }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Question { pub title: String, pub why: String, pub kind: String, #[serde(skip)] pub request: String, #[serde(skip)] pub input: Value }
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Agent {
+    pub id: String, pub name: String, pub project: String, pub task: String,
+    /// run, need, done, stop or fail
+    pub state: String,
+    pub steps: Vec<String>, pub result: String,
+    pub q: Option<Question>, pub perm: Perms,
+    /// "yes" to changing files lasts until this run ends
+    pub write_ok: bool,
+    pub before: String, pub after: String, pub undone: bool,
+    pub files: Vec<(String, u32, u32)>,
+}
+impl Agent { pub fn active(&self) -> bool { self.state == "run" || self.state == "need" } }
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String> }
+impl State {
+    pub fn get(&mut self, id: &str) -> Option<&mut Agent> { self.agents.iter_mut().find(|a| a.id == id) }
+}
+
+pub struct Live { pub stdin: Option<ChildStdin>, pub pid: u32 }
+
+pub struct App {
+    pub state: Mutex<State>, pub live: Mutex<HashMap<String, Live>>,
+    pub projects: PathBuf, pub data: PathBuf, pub conf: PathBuf, pub claude: PathBuf,
+}
+
+impl App {
+    pub fn lock(&self) -> MutexGuard<'_, State> { self.state.lock().unwrap_or_else(|e| e.into_inner()) }
+    pub fn save(&self, s: &State) {
+        let tmp = self.data.join("state.tmp");
+        if let Err(e) = serde_json::to_vec(s).map_err(|e| e.to_string())
+            .and_then(|b| fs::write(&tmp, b).and_then(|_| fs::rename(&tmp, self.data.join("state.json"))).map_err(|e| e.to_string())) {
+            eprintln!("could not save: {e}");
+        }
+    }
+    pub fn undo(&self, project: &str) -> Undo { Undo::new(&self.data.join("undo"), &self.projects.join(project)) }
+}
+
+fn title(task: &str) -> String {
+    let skip = ["build", "make", "create", "write", "me", "a", "an", "the", "please"];
+    let mut words = task.split_whitespace().peekable();
+    while words.peek().is_some_and(|w| skip.contains(&w.to_lowercase().as_str())) { words.next(); }
+    let mut words: Vec<&str> = words.take(3).collect();
+    if let Some(end) = words.iter().position(|w| w.ends_with(['.', ',', ':', ';', '!', '?'])) { words.truncate(end + 1); }
+    let loose = ["in", "about", "with", "for", "that", "to", "of", "on", "and", "a", "an", "the", "using", "from"];
+    while words.len() > 1 && loose.contains(&words[words.len() - 1].to_lowercase().as_str()) { words.pop(); }
+    let name: String = words.join(" ").chars()
+        .filter(|c| c.is_alphanumeric() || " -'".contains(*c)).take(28).collect();
+    let name = name.trim();
+    let mut c = name.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_else(|| "New project".into())
+}
+
+fn slug(name: &str) -> String {
+    let s: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    if s.is_empty() { "project".into() } else { s }
+}
+
+fn system() -> Value {
+    let temp = fs::read_to_string("/sys/class/thermal/thermal_zone0/temp").ok()
+        .and_then(|t| t.trim().parse::<f64>().ok()).map(|t| (t / 1000.0).round());
+    let free = fs::read_to_string("/proc/meminfo").ok().and_then(|m| m.lines()
+        .find(|l| l.starts_with("MemAvailable"))?.split_whitespace().nth(1)?.parse::<f64>().ok())
+        .map(|k| (k / 104857.6).round() / 10.0);
+    json!({"temp": temp, "free_gb": free})
+}
+
+type Answer = Result<Value, String>;
+fn say(text: impl Into<String>) -> Answer { Ok(json!({"text": text.into()})) }
+fn plural(n: usize) -> String { format!("{n} file{}", if n == 1 { "" } else { "s" }) }
+
+/// Every action goes through here.
+fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
+    let arg = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
+    let sure = args["confirmed"] == json!(true);
+    let id = arg("agent");
+    let find = |s: &mut State| s.get(&id).map(|a| a.clone()).ok_or("I can't find that agent.".to_string());
+    let note = |s: &mut State, line: String| { s.log.insert(0, line); s.log.truncate(30); app.save(s); };
+    match cmd {
+        "agent.start" => {
+            let task = arg("task");
+            if task.is_empty() { return Err("Tell me what you want done.".into()); }
+            let mut s = app.lock();
+            if s.agents.iter().filter(|a| a.active()).count() >= MAX_WORKING {
+                return Err(format!("{MAX_WORKING} agents are already working. Stop one, or wait for one to finish."));
+            }
+            let (name, project) = match s.agents.iter().find(|a| !id.is_empty() && a.id == id) {
+                Some(a) => (a.name.clone(), a.project.clone()),
+                None => {
+                    let (base, mut n) = (title(&task), 1);
+                    loop {
+                        let name = if n == 1 { base.clone() } else { format!("{base} {n}") };
+                        let project = slug(&name);
+                        if !app.projects.join(&project).exists() { break (name, project); }
+                        n += 1;
+                    }
+                }
+            };
+            if s.agents.iter().any(|a| a.project == project && a.active()) { return Err(format!("An agent is already working on {name}.")); }
+            fs::create_dir_all(app.projects.join(&project)).map_err(|e| e.to_string())?;
+            let before = app.undo(&project).snapshot("before")?;
+            s.next += 1;
+            let a = Agent { id: format!("a{}", s.next), name: name.clone(), project, task, state: "run".into(), steps: vec!["Read your request".into()],
+                result: String::new(), q: None, perm: Perms::default(), write_ok: false, before, after: String::new(), undone: false, files: vec![] };
+            s.agents.insert(0, a.clone());
+            note(&mut s, format!("agent.start project=\"{name}\""));
+            drop(s);
+            agent::start(app.clone(), a);
+            say(format!("Started {name}. It will pop up when it needs you."))
+        }
+        "agent.answer" => {
+            let yes = match arg("reply").as_str() { "yes" => true, "no" => false, _ => return Err("Answer yes or no.".into()) };
+            let mut s = app.lock();
+            let a = s.get(&id).ok_or("I can't find that agent.")?;
+            let Some(q) = a.q.clone() else { return Err(format!("{} isn't asking anything.", a.name)) };
+            // The pop-up says which question it showed, so a late click can't approve a newer one.
+            if arg("title") != q.title || arg("why") != q.why { return Err("That question has changed. Please look again.".into()); }
+            if yes && q.kind == "write" { a.write_ok = true; }
+            a.q = None; a.state = "run".into();
+            let name = a.name.clone();
+            note(&mut s, format!("agent.answer agent=\"{name}\" reply=\"{}\"", if yes { "allow once" } else { "no" }));
+            drop(s);
+            agent::reply(app, &id, &q.request, if yes { Ok(q.input) } else { Err("The user said no. Find another way, or finish without it.".into()) });
+            say(if yes { format!("{name} is carrying on.") } else { format!("{name} won't do that.") })
+        }
+        "agent.stop" => {
+            let mut s = app.lock();
+            let a = find(&mut s)?;
+            if !a.active() { return Err(format!("{} isn't working right now.", a.name)); }
+            if !sure { return Ok(json!({"text": format!("Stop {}? Its work so far is kept.", a.name), "confirm": "stop it"})); }
+            if let Some(x) = s.get(&id) { x.state = "stop".into(); x.q = None; }
+            note(&mut s, format!("agent.stop agent=\"{}\"", a.name));
+            drop(s);
+            agent::kill(app, &id);
+            say(format!("{} has stopped.", a.name))
+        }
+        "changes.show" => {
+            let a = find(&mut app.lock())?;
+            if a.after.is_empty() { return Err("There's nothing to show yet.".into()); }
+            Ok(json!({"text": format!("{} changed {}.", a.name, plural(a.files.len())), "diff": app.undo(&a.project).diff(&a.before, &a.after)?}))
+        }
+        "changes.undo" | "changes.restore" => {
+            let undo = cmd == "changes.undo";
+            let mut s = app.lock();
+            let a = find(&mut s)?;
+            if a.after.is_empty() || a.files.is_empty() || a.undone == undo { return Err("There's nothing to change back there.".into()); }
+            if s.agents.iter().any(|x| x.project == a.project && x.active()) { return Err("An agent is working on this project. Stop it first.".into()); }
+            if undo && !sure { return Ok(json!({"text": format!("Undo {}? {} will go back to how they were.", a.name, plural(a.files.len())), "confirm": "undo"})); }
+            let (from, to) = if undo { (&a.after, &a.before) } else { (&a.before, &a.after) };
+            app.undo(&a.project).swap(from, to)?;
+            if let Some(x) = s.get(&id) { x.undone = undo; }
+            note(&mut s, format!("{cmd} agent=\"{}\"", a.name));
+            say(if undo { format!("Done. {} is back to how it was.", a.name) } else { "The changes are back.".into() })
+        }
+        "permission.set" => {
+            let (area, level) = (arg("area"), arg("level"));
+            if !["yes", "ask", "no"].contains(&level.as_str()) { return Err("The level can be yes, ask or no.".into()); }
+            let mut s = app.lock();
+            let a = s.get(&id).ok_or("I can't find that agent.")?;
+            match area.as_str() { "write" => { a.perm.write = level.clone(); a.write_ok = false }, "run" => a.perm.run = level.clone(), "net" => a.perm.net = level.clone(),
+                _ => return Err("I can set write, run or net.".into()) }
+            let name = a.name.clone();
+            note(&mut s, format!("permission.set agent=\"{name}\" {area}={level}"));
+            say(format!("Saved for {name}."))
+        }
+        "project.list" => {
+            let mut names: Vec<String> = fs::read_dir(&app.projects).map_err(|e| e.to_string())?.flatten()
+                .filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            say(if names.is_empty() { "No projects yet.".into() } else { format!("Your projects: {}.", names.join(", ")) })
+        }
+        "system.status" => {
+            let v = system();
+            say(match (v["temp"].as_f64(), v["free_gb"].as_f64()) { (Some(t), Some(m)) => format!("{t}°C, {m} GB of memory free."), _ => "I can't read the sensors here.".into() })
+        }
+        "screen.set" => {
+            let text = args["text"].as_str().unwrap_or("");
+            if text.is_empty() || text.len() > 8000 { return Err("That screen file isn't right.".into()); }
+            fs::write(&app.conf, text).map_err(|e| e.to_string())?;
+            let mut s = app.lock();
+            note(&mut s, format!("screen.set {}", arg("what")).trim().chars().take(200).collect());
+            say("Saved.")
+        }
+        _ => Err("I don't know that command.".into()),
+    }
+}
+
+fn header(k: &str, v: &str) -> Header { Header::from_bytes(k, v).expect("valid header") }
+
+/// Only pages served by this program may give commands. Other websites can't.
+fn trusted(r: &Request) -> bool {
+    let get = |k: &'static str| r.headers().iter().find(|h| h.field.equiv(k)).map(|h| h.value.as_str().to_string());
+    let local = |h: &str| { let name = h.rsplit_once(':').map(|(n, _)| n).unwrap_or(h); name == "localhost" || name == "127.0.0.1" };
+    if !get("Host").is_some_and(|h| local(&h)) { return false; }
+    r.method() == &Method::Get || (get("X-Agentos").as_deref() == Some("1")
+        && get("Origin").map_or(true, |o| Some(o.trim_start_matches("http://")) == get("Host").as_deref()))
+}
+
+fn serve(app: &Arc<App>, mut r: Request) {
+    let reply = |code: u16, kind: &str, body: String| Response::from_string(body).with_status_code(code)
+        .with_header(header("Content-Type", kind)).with_header(header("Cache-Control", "no-store"))
+        .with_header(header("X-Frame-Options", "DENY")).with_header(header("X-Content-Type-Options", "nosniff"));
+    let js = "application/json";
+    let out = if !trusted(&r) { reply(403, js, json!({"error": "Not allowed."}).to_string()) } else {
+        match (r.method().clone(), r.url()) {
+            (Method::Get, "/") => reply(200, "text/html; charset=utf-8", SCREEN.into()),
+            (Method::Get, "/api/state") => {
+                let conf = fs::read_to_string(&app.conf).unwrap_or_default();
+                let s = app.lock();
+                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system()}).to_string())
+            }
+            (Method::Post, "/api/command") => {
+                let mut body = String::new();
+                let v: Value = match r.as_reader().take(64 * 1024).read_to_string(&mut body) { Ok(_) => serde_json::from_str(&body).unwrap_or(Value::Null), Err(_) => Value::Null };
+                match command(app, v["cmd"].as_str().unwrap_or(""), &v["args"]) {
+                    Ok(x) => reply(200, js, x.to_string()),
+                    Err(e) => reply(200, js, json!({"error": e}).to_string()),
+                }
+            }
+            _ => reply(404, js, json!({"error": "Not found."}).to_string()),
+        }
+    };
+    let _ = r.respond(out);
+}
+
+fn main() {
+    let home = PathBuf::from(env::var("HOME").expect("HOME is not set"));
+    let (projects, data, conf) = (home.join("projects"), home.join(".local/share/agentos"), home.join(".config/agentos"));
+    for d in [&projects, &data.join("undo"), &conf] { fs::create_dir_all(d).expect("can't create folders"); }
+    let mut state: State = match fs::read(data.join("state.json")) {
+        Ok(b) => serde_json::from_slice(&b).expect("state.json is damaged; move it away to start fresh"),
+        Err(_) => State::default(),
+    };
+    let app = Arc::new(App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: home.join(".local/bin/claude") });
+    // Anything still running from before a crash.
+    agent::kill_scope("agentos-agent-*.scope");
+    for a in state.agents.iter_mut().filter(|a| a.active()) {
+        a.state = "stop".into(); a.q = None; a.result = "Stopped when the system restarted.".into();
+        agent::record(&app, a);
+    }
+    *app.lock() = state;
+    // Only reachable from this machine. Your Mac gets in through SSH.
+    let server = Arc::new(Server::http(("127.0.0.1", PORT)).expect("can't open the port"));
+    println!("agentos is ready on http://127.0.0.1:{PORT}");
+    let workers: Vec<_> = (0..4).map(|_| { let (app, server) = (app.clone(), server.clone());
+        thread::spawn(move || while let Ok(r) = server.recv() { serve(&app, r) }) }).collect();
+    for w in workers { let _ = w.join(); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn names() {
+        assert_eq!(title("build me a quiz game about space"), "Quiz game");
+        assert_eq!(title("../../etc"), "Etc");
+        assert_eq!(slug("../Quiz  Game!"), "quiz-game");
+        assert_eq!(title("Build a counter. First run it"), "Counter");
+        assert_eq!(title("???"), "New project");
+        assert_eq!(slug("日本"), "project");
+    }
+}
