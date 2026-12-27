@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere}
 .net{width:100%;display:flex;justify-content:space-between;gap:16px;align-items:center;text-align:left;min-height:48px}
 .net b{font-weight:500;overflow-wrap:anywhere}.net span{white-space:nowrap}
 #wf{display:grid;gap:10px;padding:12px 0 16px}#wf input[type=password],#wf input[type=text]{font:inherit;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;min-width:0;width:100%}
-#wf label.show{display:flex;gap:8px;align-items:center}
+#vol{width:100%;height:44px;accent-color:var(--acc)}#wf label.show{display:flex;gap:8px;align-items:center}
 textarea{width:100%;height:min(330px,46vh);padding:14px;font-size:16px;line-height:1.55;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;resize:none;white-space:pre;overflow:auto}
 /* dashboard layout */
 #dash{display:none}
@@ -148,7 +148,7 @@ function paint(){
  $('clock').hidden=c.clock!=='on';}
 /* ---- real agents, from the Pi ---- */
 const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
-let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},sheet:null,mic:'',lost:false,diff:null};
+let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
 const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
 const B=(d,t,c='',w='')=>`<button id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
 const busy=a=>a.state==='run'||a.state==='need';
@@ -167,7 +167,7 @@ function draw(){
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
  $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
- const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
+ const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
@@ -225,6 +225,17 @@ $('sheet').addEventListener('change',e=>{if(e.target.id==='ws')$('wp').type=e.ta
 $('sheet').addEventListener('submit',async e=>{e.preventDefault();const k=S.sheet,n=k.nets[k.pick],password=$('wp')?.value||'';
  if(n.lock&&!n.saved&&!password){k.error='Type the password first.';return draw()}
  k.error='';const r=await send('wifi.join',{name:n.name,password});if(r.error)k.error=r.error;else{k.asked=true;k.pick=null}await poll()});
+SHEETS.sound={title:'Sound on the Pi',message:k=>k.note||(k.s?'':'Checking…'),
+ body:k=>!k.s?'':`<label for="vol">Volume <output id="vo">${k.s.muted?'muted':k.s.volume}</output></label><input id="vol" type="range" min="0" max="100" step="5" value="${k.s.volume}"><div class="row" style="margin:12px 0 18px">${B('sound '+(k.s.muted?'unmute':'mute'),k.s.muted?'Unmute':'Mute')}${B('chime','Play a test sound')}</div><p class="dim">Where sound plays</p>${k.s.outputs.map((o,i)=>`<button class="net" id="so-${i}" data-do="speaker ${i}" aria-pressed="${o.now}"><b>${esc(o.name)}</b><span class="dim">${o.now?'In use':''}</span></button>`).join('')}`};
+async function soundDo(cmd,args={}){const k=S.sheet,r=await send(cmd,args);if(k?.kind!=='sound'||S.sheet!==k)return r;if(r.sound)k.s=r.sound;k.note=r.error||r.text||'';draw();return r}
+function openSound(){openSheet('sound');return soundDo('sound.status')}
+$('sheet').addEventListener('input',e=>{if(e.target.id==='vol')$('vo').textContent=e.target.value});
+$('sheet').addEventListener('change',e=>{if(e.target.id==='vol')soundDo('sound.set',{change:e.target.value})});
+SHEETS.bt={title:'Bluetooth',message:k=>k.error||(k.asked&&S.bt.message)||(k.look?'Searching. Put your device in pairing mode…':k.list?.length?'':'I can’t find any speakers, headphones, keyboards or mice. Put yours in pairing mode, then search.'),
+ body:k=>(k.list||[]).map((d,i)=>`<button class="net" id="bd-${i}" data-do="dev ${i}" aria-expanded="${k.pick===d.id}"><b>${esc(d.name)}</b><span class="dim">${d.kind}${d.connected?', connected':d.paired?', saved':''}</span></button>${k.pick===d.id?`<div class="row" style="padding:12px 0 16px">${d.connected?B('btdo disconnect','Disconnect','pri'):B('btdo connect',d.paired?'Connect':'Pair and connect','pri')}${d.paired?B('btdo forget','Forget'):''}</div>`:''}`).join('')+(k.look?'':`<div class="row" style="margin-top:12px">${B('btlook','Search')}</div>`)};
+async function btList(look){const k=S.sheet;k.look=look;k.error='';if(look)k.asked=false;draw();const r=await send('bluetooth.list',{look});if(S.sheet!==k)return;k.look=false;k.error=r.error||'';if(r.devices)k.list=r.devices;draw()}
+function openBt(){openSheet('bt');btList(true)}
+let btBusy=false;function btDone(){const was=btBusy;btBusy=!!S.bt.busy;if(was&&!btBusy&&S.sheet?.kind==='bt')btList(false)}
 /* ---- talking to the Pi ---- */
 async function send(cmd,args={}){
  try{const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Agentos':'1'},body:JSON.stringify({cmd,args})});return await r.json()}
@@ -235,7 +246,7 @@ async function run(cmd,args={},label=cmd){
  await poll();return r}
 let confText=null,polling=null;
 function poll(){return polling??=(async()=>{
- try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.lost=false;
+ try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
   if(s.conf!==confText&&$('file').hidden&&!saving){confText=s.conf;S.conf=read(s.conf).c;paint()}}
  catch{S.lost=true}
  polling=null;draw()})()}
@@ -297,7 +308,17 @@ async function hear(t){
  const wasLook=S.look;S.look=false;
  if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
  if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)\b[.!?]?$|^wi-?fi$/.test(l))return openWifi();
- if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet|mute)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
+ if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
+ if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)\b[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?[.!?]?$/.test(l))return openBt();
+ {const v=l.replace(/^(please |can you |could you )+/,'').replace(/[.!?]+$/,'');let m,c;
+  if(/^(open |show |choose )?(the )?(sound|audio|volume|speakers?)( settings| window)?$/.test(v))return openSound();
+  if(/^(play|do) (a |the )?(test sound|sound test)$|^test (the )?(sound|speakers?|audio)$/.test(v))return run('sound.test');
+  if(m=v.match(/^(?:(?:set|turn|put|change|bring) (?:up |down )?)?(?:the )?(?:volume|sound)(?: level)?(?: up| down)? ?(?:to |at )?(\d{1,3})(?: ?%| percent)?$/))c=m[1];
+  else if(/^unmute\b|^turn (the )?(sound|volume|audio) (back )?on$/.test(v))c='unmute';
+  else if(/^mute( (it|the sound|the volume|the pi|everything))?$|^turn (the )?(sound|volume|audio) off$/.test(v))c='mute';
+  else if(/^(turn|bring) (it|that|the (volume|sound)|the music) up( a (bit|little))?$|^turn up( the (volume|sound|music))?$|^(volume up|louder|make it louder)$|\b(it.?s|that.?s) too (quiet|low)\b/.test(v))c='up';
+  else if(/^(turn|bring) (it|that|the (volume|sound)|the music) down( a (bit|little))?$|^turn down( the (volume|sound|music))?$|^(volume down|quieter|softer|make it quieter)$|\b(it.?s|that.?s) too loud\b/.test(v))c='down';
+  if(c)return run('sound.set',{change:c})}
  if(restyle(l))return;
  if(/^(please )?(restart|reboot)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.restart');
  if(/^(please )?(shut ?down|power off|turn off)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.off');
@@ -318,6 +339,9 @@ const ask=(cmd,id)=>{S.panel=false;S.bar=S.used=true;return run(cmd,{agent:id},c
 const act={
  panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
  mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
+ sound:c=>c?soundDo('sound.set',{change:c}):openSound(),chime:()=>soundDo('sound.test'),speaker:i=>soundDo('sound.output',{id:S.sheet.s.outputs[+i].id}),
+ bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
+ btdo:async w=>{const k=S.sheet,r=await send('bluetooth.'+w,{id:k.pick});k.error=r.error||'';if(!r.error){k.asked=true;k.pick=null}await poll()},
  wifi:openWifi,scan,closesheet:closeSheet,net:i=>{const k=S.sheet;i=+i;if(k.nets[i].now&&!S.wifi.busy){k.error='You’re already on this network.';return}k.error='';k.pick=k.pick===i?null:i;draw();$('wp')?.focus()},
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
  redo:id=>run('changes.restore',{agent:id},'changes.restore '+named(get(id))),

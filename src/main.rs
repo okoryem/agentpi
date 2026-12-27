@@ -1,7 +1,9 @@
 //! agentos: one list of commands that the screen, and later your voice, both use.
 mod agent;
+mod bluetooth;
 mod local;
 mod policy;
+mod sound;
 mod undo;
 mod voice;
 mod wall;
@@ -234,6 +236,21 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             if !out.status.success() { return Err("I'm not allowed to do that yet. Run install-screen.sh first.".into()); }
             say(if off { "Shutting down. Wait for the green light to stop before you unplug it." } else { "Restarting. This takes about a minute." })
         }
+        "sound.status" => Ok(json!({"sound": sound::status()?})),
+        "sound.set" | "sound.output" | "sound.test" => {
+            let s = match cmd { "sound.set" => sound::set(&arg("change"))?, "sound.output" => sound::output(&arg("id"))?, _ => sound::test()? };
+            let to = s.outputs.iter().find(|o| o.now).map(|o| o.name.clone()).unwrap_or_default();
+            if cmd != "sound.test" { let mut st = app.lock(); note(&mut st, if cmd == "sound.set" { format!("sound.set {}", arg("change")) } else { format!("sound.output \"{to}\"") }); }
+            let text = if cmd == "sound.test" { format!("Playing a test sound on: {to}.") } else if cmd == "sound.output" { format!("Sound now plays on: {to}.") } else if s.muted { "Sound is muted.".into() } else { format!("Volume is {}.", s.volume) };
+            Ok(json!({"text": text, "sound": s}))
+        }
+        "bluetooth.list" => Ok(json!({"devices": bluetooth::list(args["look"] == true)?})),
+        "bluetooth.connect" | "bluetooth.disconnect" | "bluetooth.forget" => {
+            let text = bluetooth::act(match cmd { "bluetooth.connect" => "connect", "bluetooth.disconnect" => "disconnect", _ => "forget" }, arg("id"))?;
+            let mut s = app.lock();
+            note(&mut s, cmd.into());
+            say(text)
+        }
         "wifi.list" => Ok(json!({"networks": wifi::list()?})),
         "wifi.join" => {
             // The password is passed on as typed, and never written down here.
@@ -277,7 +294,7 @@ fn serve(app: &Arc<App>, mut r: Request) {
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
                 let s = app.lock();
-                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status()}).to_string())
+                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status()}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();
