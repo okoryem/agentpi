@@ -12,8 +12,8 @@ html,body{height:100%}
 body{margin:0;color:var(--ink);background:var(--flat,#24172e);font:var(--size)/1.45 "Schibsted Grotesk",system-ui,sans-serif;overflow:hidden}
 h2,h3,p{margin:0}h2{font-size:1em;font-weight:600}h3{font-size:1.06em;font-weight:600}
 button,input,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:none;font-weight:600;cursor:pointer}
-button:hover{background:rgba(255,255,255,.1)}
+a.btn{display:inline-grid;place-items:center;color:inherit;text-decoration:none}button,.btn{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:none;font-weight:600;cursor:pointer}
+button:hover,.btn:hover{background:rgba(255,255,255,.1)}
 .pri,.pri:hover{background:var(--acc);border-color:var(--acc);color:var(--on)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 code,textarea,pre{font-family:ui-monospace,Menlo,monospace;font-size:.875em}
@@ -69,7 +69,9 @@ code{overflow-wrap:anywhere}
 .net{width:100%;display:flex;justify-content:space-between;gap:16px;align-items:center;text-align:left;min-height:48px}
 .net b{font-weight:500;overflow-wrap:anywhere}.net span{white-space:nowrap}
 #wf{display:grid;gap:10px;padding:12px 0 16px}#wf input[type=password],#wf input[type=text]{font:inherit;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;min-width:0;width:100%}
-#vol{width:100%;height:44px;accent-color:var(--acc)}#wf label.show{display:flex;gap:8px;align-items:center}
+#vol{width:100%;height:44px;accent-color:var(--acc)}.crumbs{align-items:center;margin-bottom:12px}.crumbs span{padding:0 8px;overflow-wrap:anywhere}
+pre.look{max-height:46vh;overflow:auto;margin:0}img.look{display:block;max-width:100%;max-height:50vh;margin:auto;border-radius:10px}
+#wf label.show{display:flex;gap:8px;align-items:center}
 textarea{width:100%;height:min(330px,46vh);padding:14px;font-size:16px;line-height:1.55;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;resize:none;white-space:pre;overflow:auto}
 /* dashboard layout */
 #dash{display:none}
@@ -167,7 +169,7 @@ function draw(){
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
  $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
- const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
+ const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
@@ -236,6 +238,24 @@ SHEETS.bt={title:'Bluetooth',message:k=>k.error||(k.asked&&S.bt.message)||(k.loo
 async function btList(look){const k=S.sheet;k.look=look;k.error='';if(look)k.asked=false;draw();const r=await send('bluetooth.list',{look});if(S.sheet!==k)return;k.look=false;k.error=r.error||'';if(r.devices)k.list=r.devices;draw()}
 function openBt(){openSheet('bt');btList(true)}
 let btBusy=false;function btDone(){const was=btBusy;btBusy=!!S.bt.busy;if(was&&!btBusy&&S.sheet?.kind==='bt')btList(false)}
+const size=n=>n<1000?n+' bytes':n<1e6?Math.round(n/1e3)+' KB':(n/1e6).toFixed(1)+' MB',url=(k,p)=>'/api/file?'+k+'='+encodeURIComponent(p);
+SHEETS.files={title:'Files',message:k=>k.note||(k.busy?'One moment…':''),
+ body:k=>{const at=k.path?k.path.split('/'):[],here=k.view?at.concat(k.view.name):at;
+  if(k.bin)return `<div class="row crumbs">${B('fgo','Projects')}<span aria-current="page">Trash</span></div>${k.bin.map((g,i)=>`<div class="net" style="padding:0 0 0 14px"><b>${esc(g.from)}</b>${B('fback '+i,'Put back')}</div>`).join('')||'<p>The trash is empty.</p>'}`;
+  const crumbs=`<div class="row crumbs">${here.length?B('fup 0','Projects'):'<span aria-current="page">Projects</span>'}${here.map((c,i)=>i===here.length-1?`<span aria-current="page">${esc(c)}</span>`:B('fup '+(i+1),esc(c))).join('')}</div>`;
+  if(k.view){const v=k.view,p=k.path+'/'+v.name;return crumbs+(v.kind==='text'?`<pre class="look" tabindex="0">${esc(v.content)||' '}</pre>`:v.kind==='picture'?`<img class="look" src="${esc(url('view',p))}" alt="${esc(v.name)}">`:'<p>I can’t show this kind of file, but you can download it.</p>')+`<div class="row" style="margin-top:12px"><a class="btn" href="${esc(url('get',p))}" download="${esc(v.name)}">Download</a>${k.sure?B('fdel','Yes, move it to the trash','pri')+B('fkeep','Keep it'):B('fsure','Move to trash')}</div>`}
+  return crumbs+(k.items||[]).map((f,i)=>`<button class="net" id="fi-${i}" data-do="fopen ${i}"><b>${esc(f.name)}</b><span class="dim">${f.dir?(k.path?'Folder':'Project'):size(f.size)}</span></button>`).join('')+(k.items&&!k.items.length?`<p>${k.path?'Nothing in here yet.':'No projects yet. Ask for something to be built and it will show up here.'}</p>`:'')+(k.hidden?`<p class="dim">${k.hidden} hidden</p>`:'')+`<div class="row" style="margin-top:12px">${k.path?B('fadd','Add a file')+(k.sure?B('fdel','Yes, move this folder to the trash','pri')+B('fkeep','Keep it'):B('fsure','Move this folder to trash')):B('fbin','Trash')}</div>`}};
+async function fileList(path,note=''){const k=S.sheet;k.busy=true;k.note='';draw();const r=await send('files.list',{path});if(S.sheet!==k)return;k.busy=false;k.bin=k.view=null;k.sure=false;if(r.error)k.note=r.error;else{k.path=path;k.items=r.items;k.hidden=r.hidden;k.note=note}draw()}
+async function fileBin(note=''){const k=S.sheet,r=await send('files.trashed');if(S.sheet!==k)return;k.note=r.error||note;k.bin=r.trash||[];k.view=null;draw()}
+function openFiles(path=''){openSheet('files',{path:''});return fileList(path)}
+const picker=Object.assign(document.createElement('input'),{type:'file',multiple:true});
+picker.addEventListener('change',async()=>{const k=S.sheet,list=[...picker.files];picker.value='';if(k?.kind!=='files'||!k.path)return;const path=k.path,ok=[];let bad='';k.busy=true;draw();
+ for(const f of list){if(f.size>100*1048576){bad=f.name+' is over 100 MB.';continue}try{const r=await(await fetch('/api/upload?path='+encodeURIComponent(path+'/'+f.name),{method:'POST',headers:{'X-Agentos':'1'},body:f})).json();if(r.error)bad=r.error;else ok.push(r.name)}catch{bad='Couldn’t send '+f.name+'.'}}
+ if(S.sheet===k)fileList(path,[ok.length?'Added '+ok.join(', ')+'.':'',bad].join(' ').trim())});
+const fileAct={fgo:()=>fileList(''),fup:n=>fileList(S.sheet.path.split('/').slice(0,+n).join('/')),fbin:()=>fileBin(),fadd:()=>picker.click(),fsure:()=>{S.sheet.sure=true},fkeep:()=>{S.sheet.sure=false},
+ fopen:async i=>{const k=S.sheet,f=k.items[+i],p=(k.path?k.path+'/':'')+f.name;if(f.dir)return fileList(p);const r=await send('files.read',{path:p});if(S.sheet!==k)return;k.sure=false;if(r.error)k.note=r.error;else{k.note='';k.view={name:f.name,...r}}},
+ fdel:async()=>{const k=S.sheet,p=k.view?k.path+'/'+k.view.name:k.path,r=await send('files.trash',{path:p});if(S.sheet!==k)return;if(r.error){k.note=r.error;k.sure=false;return}return fileList(p.split('/').slice(0,-1).join('/'),r.text)},
+ fback:async i=>{const r=await send('files.restore',{id:S.sheet.bin[+i].id});return fileBin(r.error||r.text)}};
 /* ---- talking to the Pi ---- */
 async function send(cmd,args={}){
  try{const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Agentos':'1'},body:JSON.stringify({cmd,args})});return await r.json()}
@@ -310,6 +330,7 @@ async function hear(t){
  if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)\b[.!?]?$|^wi-?fi$/.test(l))return openWifi();
  if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
  if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)\b[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?[.!?]?$/.test(l))return openBt();
+ if(/^(please )?((open|show|browse|see|find|view|list)\b.*\b(files?|folders?)|files|(open |show )?(the )?trash)[.!?]?$/.test(l)&&!/(settings|config|conf|text) ?file/.test(l)){await openFiles(a?.project||'');if(/trash/.test(l))await fileBin();return}
  {const v=l.replace(/^(please |can you |could you )+/,'').replace(/[.!?]+$/,'');let m,c;
   if(/^(open |show |choose )?(the )?(sound|audio|volume|speakers?)( settings| window)?$/.test(v))return openSound();
   if(/^(play|do) (a |the )?(test sound|sound test)$|^test (the )?(sound|speakers?|audio)$/.test(v))return run('sound.test');
@@ -340,7 +361,7 @@ const act={
  panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
  mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
  sound:c=>c?soundDo('sound.set',{change:c}):openSound(),chime:()=>soundDo('sound.test'),speaker:i=>soundDo('sound.output',{id:S.sheet.s.outputs[+i].id}),
- bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
+ ...fileAct,files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
  btdo:async w=>{const k=S.sheet,r=await send('bluetooth.'+w,{id:k.pick});k.error=r.error||'';if(!r.error){k.asked=true;k.pick=null}await poll()},
  wifi:openWifi,scan,closesheet:closeSheet,net:i=>{const k=S.sheet;i=+i;if(k.nets[i].now&&!S.wifi.busy){k.error='You’re already on this network.';return}k.error='';k.pick=k.pick===i?null:i;draw();$('wp')?.focus()},
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),

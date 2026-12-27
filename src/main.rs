@@ -1,6 +1,7 @@
 //! agentos: one list of commands that the screen, and later your voice, both use.
 mod agent;
 mod bluetooth;
+mod files;
 mod local;
 mod policy;
 mod sound;
@@ -69,6 +70,7 @@ impl App {
             eprintln!("could not save: {e}");
         }
     }
+    pub fn files(&self) -> Result<files::Files, String> { files::Files::new(&self.projects, &self.data) }
     pub fn undo(&self, project: &str) -> Undo { Undo::new(&self.data.join("undo"), &self.projects.join(project)) }
 }
 
@@ -108,6 +110,8 @@ fn plural(n: usize) -> String { format!("{n} file{}", if n == 1 { "" } else { "s
 
 /// Every action goes through here.
 fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
+    // Names can start or end with a space, so paths are used as given.
+    let path = args["path"].as_str().unwrap_or("").to_string();
     let arg = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
     let sure = args["confirmed"] == json!(true);
     let id = arg("agent");
@@ -251,6 +255,30 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             note(&mut s, cmd.into());
             say(text)
         }
+        "files.list" => {
+            let (items, hidden) = app.files()?.list(&path)?;
+            Ok(json!({"items": items, "hidden": hidden}))
+        }
+        "files.read" => Ok(match app.files()?.read(&path)? {
+            files::Seen::Text(t) => json!({"kind": "text", "content": t}),
+            files::Seen::Picture => json!({"kind": "picture"}),
+            files::Seen::Other => json!({"kind": "other"}),
+        }),
+        "files.trashed" => Ok(json!({"trash": app.files()?.trashed()})),
+        "files.trash" => {
+            let project = path.trim_matches('/').split('/').next().unwrap_or("").to_string();
+            if app.lock().agents.iter().any(|a| a.active() && a.project == project) { return Err("An agent is working in that project. Stop it first.".into()); }
+            app.files()?.trash(&path)?;
+            let mut s = app.lock();
+            note(&mut s, format!("files.trash \"{path}\""));
+            say("Moved to the trash.")
+        }
+        "files.restore" => {
+            let to = app.files()?.restore(&arg("id"))?;
+            let mut s = app.lock();
+            note(&mut s, format!("files.restore \"{to}\""));
+            say(format!("Put back {to}."))
+        }
         "wifi.list" => Ok(json!({"networks": wifi::list()?})),
         "wifi.join" => {
             // The password is passed on as typed, and never written down here.
@@ -283,7 +311,24 @@ fn trusted(r: &Request) -> bool {
         && get("Origin").map_or(true, |o| Some(o.trim_start_matches("http://")) == get("Host").as_deref()))
 }
 
+/// Sends one file: a picture to look at, or anything as a download. Nothing an
+/// agent wrote is ever opened as a web page here.
+fn send_file(app: &Arc<App>, r: Request, query: &str) {
+    let view = query.starts_with("view=");
+    let path = query.split_once('=').and_then(|(_, p)| files::unescape(p)).unwrap_or_default();
+    let kind = if view { files::picture(&path) } else { Some("application/octet-stream") };
+    let found = app.files().and_then(|f| f.open(&path));
+    let (Some(kind), Ok((f, size))) = (kind, found) else { let _ = r.respond(Response::from_string("Not found.").with_status_code(404)); return };
+    let name: String = path.rsplit('/').next().unwrap_or("").bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let _ = r.respond(Response::new(200.into(), vec![header("Content-Type", kind), header("X-Content-Type-Options", "nosniff"), header("Cache-Control", "no-store"),
+        header("Content-Security-Policy", "default-src 'none'; sandbox"), header("Cross-Origin-Resource-Policy", "same-origin"),
+        header("Content-Disposition", &format!("{}; filename*=UTF-8''{name}", if view { "inline" } else { "attachment" }))], f, Some(size as usize), None));
+}
+
 fn serve(app: &Arc<App>, mut r: Request) {
+    if trusted(&r) && r.method() == &Method::Get {
+        if let Some(q) = r.url().strip_prefix("/api/file?").map(String::from) { return send_file(app, r, &q); }
+    }
     let reply = |code: u16, kind: &str, body: String| Response::from_string(body).with_status_code(code)
         .with_header(header("Content-Type", kind)).with_header(header("Cache-Control", "no-store"))
         .with_header(header("X-Frame-Options", "DENY")).with_header(header("X-Content-Type-Options", "nosniff"));
@@ -303,6 +348,11 @@ fn serve(app: &Arc<App>, mut r: Request) {
                     Ok(x) => reply(200, js, x.to_string()),
                     Err(e) => reply(200, js, json!({"error": e}).to_string()),
                 }
+            }
+            (Method::Post, u) if u.starts_with("/api/upload?path=") => {
+                let path = files::unescape(&u["/api/upload?path=".len()..]).unwrap_or_default();
+                let done = app.files().and_then(|f| f.add(&path, r.as_reader()));
+                reply(200, js, match done { Ok(n) => { let mut s = app.lock(); s.log.insert(0, format!("files.add \"{n}\"")); s.log.truncate(30); app.save(&s); json!({"name": n}) } Err(e) => json!({"error": e}) }.to_string())
             }
             (Method::Post, "/api/voice") => {
                 let mut wav = vec![];

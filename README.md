@@ -15,6 +15,7 @@ The goal is an operating system designed for AI to control: one short list of co
 - Choose a Wi-Fi network from the screen, going back to the old one if it fails
 - Talk instead of typing, with speech recognition that runs on the Pi, and hear short replies
 - Control volume and mute, and connect Bluetooth speakers, headphones, keyboards and mice
+- Look through your projects, add and download files, and get things back from the trash
 - Restyle the screen by typing ("make the glass darker") or by editing `screen.conf`
 
 ## Safety
@@ -92,6 +93,7 @@ To keep it running when you're logged out without the monitor setup, run `loginc
 | `src/voice.rs` | Speech to text |
 | `src/sound.rs`, `src/bluetooth.rs` | Volume, speakers and Bluetooth devices |
 | `sound/` | Sets up sound and Bluetooth on the Pi |
+| `src/files.rs` | Browsing projects, and the trash |
 | `src/wifi.rs` | Finding and joining Wi-Fi networks |
 | `src/screen.html` | The whole screen |
 | `screen/` | Everything that puts the screen on a monitor |
@@ -102,12 +104,11 @@ Run the tests with `cargo test`. They cover path checks, permission levels, comm
 
 ## Next
 
-1. Browsing files
-2. A lock screen, backups and updates
-3. First-time setup and an image you can flash
-4. Support for more AI companies, installed by asking
-5. Use it safely from a phone
-6. Training the built-in AI on these commands
+1. A lock screen, backups and updates
+2. First-time setup and an image you can flash
+3. Support for more AI companies, installed by asking
+4. Use it safely from a phone
+5. Training the built-in AI on these commands
 
 ## License
 
