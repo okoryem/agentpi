@@ -6,6 +6,7 @@ description = "A bare home screen and control layer for running coding agents on
 license = "MIT"
 
 [dependencies]
+argon2 = "0.6.0"
 cap-std = "4.0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

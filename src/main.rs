@@ -3,6 +3,7 @@ mod agent;
 mod bluetooth;
 mod files;
 mod local;
+mod people;
 mod policy;
 mod sound;
 mod undo;
@@ -56,9 +57,12 @@ impl State {
 
 pub struct Live { pub stdin: Option<ChildStdin>, pub pid: u32 }
 
+/// Everything that belongs to one person: their projects, agents, history and look.
 pub struct App {
     pub state: Mutex<State>, pub live: Mutex<HashMap<String, Live>>,
     pub projects: PathBuf, pub data: PathBuf, pub conf: PathBuf, pub claude: PathBuf, pub program: PathBuf,
+    /// The person's id, so two people's agents never get mixed up.
+    pub who: String,
 }
 
 impl App {
@@ -72,6 +76,40 @@ impl App {
     }
     pub fn files(&self) -> Result<files::Files, String> { files::Files::new(&self.projects, &self.data) }
     pub fn undo(&self, project: &str) -> Undo { Undo::new(&self.data.join("undo"), &self.projects.join(project)) }
+}
+
+/// The whole computer, with everyone who uses it.
+struct House { home: PathBuf, people: people::People, apps: Mutex<HashMap<String, Arc<App>>>, starting: Mutex<()> }
+
+impl House {
+    fn folder(&self, id: &str) -> PathBuf { self.home.join("people").join(id) }
+    fn apps(&self) -> MutexGuard<'_, HashMap<String, Arc<App>>> { self.apps.lock().unwrap_or_else(|e| e.into_inner()) }
+    fn app(&self, id: &str) -> Result<Arc<App>, String> { self.apps().get(id).cloned().ok_or("I couldn't open this person's files.".into()) }
+    /// Agents working for anyone, because they all share the same memory.
+    fn busy(&self) -> usize {
+        let all: Vec<_> = self.apps().values().cloned().collect();
+        all.iter().map(|a| a.lock().agents.iter().filter(|a| a.active()).count()).sum()
+    }
+    fn open(&self, id: &str) -> Result<(), String> {
+        let h = &self.home;
+        let (projects, data, conf) = if id == people::OWNER { (h.join("projects"), h.join(".local/share/agentos"), h.join(".config/agentos")) }
+            else { let f = self.folder(id); (f.join("projects"), f.join("data"), f.join("settings")) };
+        for d in [&projects, &data.join("undo"), &conf] { fs::create_dir_all(d).map_err(|e| e.to_string())?; }
+        let mut state: State = match fs::read(data.join("state.json")) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|_| format!("{} is damaged; move it away to start fresh", data.join("state.json").display()))?,
+            Err(_) => State::default(),
+        };
+        let app = App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: h.join(".local/bin/claude"),
+            program: env::current_exe().map_err(|e| e.to_string())?, who: id.into() };
+        // Anything still running from before a crash.
+        for a in state.agents.iter_mut().filter(|a| a.active()) {
+            a.state = "stop".into(); a.q = None; a.result = "Stopped when the system restarted.".into();
+            agent::record(&app, a);
+        }
+        *app.lock() = state;
+        self.apps().insert(id.into(), Arc::new(app));
+        Ok(())
+    }
 }
 
 fn title(task: &str) -> String {
@@ -109,7 +147,7 @@ fn say(text: impl Into<String>) -> Answer { Ok(json!({"text": text.into()})) }
 fn plural(n: usize) -> String { format!("{n} file{}", if n == 1 { "" } else { "s" }) }
 
 /// Every action goes through here.
-fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
+fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
     // Names can start or end with a space, so paths are used as given.
     let path = args["path"].as_str().unwrap_or("").to_string();
     let arg = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
@@ -121,9 +159,11 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
         "agent.start" => {
             let task = arg("task");
             if task.is_empty() { return Err("Tell me what you want done.".into()); }
+            let _one = house.starting.lock().unwrap_or_else(|e| e.into_inner());
+            let busy = house.busy();
             let mut s = app.lock();
-            if s.agents.iter().filter(|a| a.active()).count() >= MAX_WORKING {
-                return Err(format!("{MAX_WORKING} agents are already working. Stop one, or wait for one to finish."));
+            if busy >= MAX_WORKING {
+                return Err(format!("{MAX_WORKING} agents are already working on this computer. Stop one, or wait for one to finish."));
             }
             let (name, project) = match s.agents.iter().find(|a| !id.is_empty() && a.id == id) {
                 Some(a) => (a.name.clone(), a.project.clone()),
@@ -228,7 +268,7 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
         }
         "system.restart" | "system.off" => {
             let off = cmd == "system.off";
-            let busy = app.lock().agents.iter().filter(|a| a.active()).count();
+            let busy = house.busy();
             if !sure {
                 let agents = if busy > 0 { format!(" {busy} working agent{} will be stopped.", if busy == 1 { "" } else { "s" }) } else { String::new() };
                 return Ok(json!({"text": format!("{} this computer?{agents}", if off { "Shut down" } else { "Restart" }), "confirm": if off { "shut down" } else { "restart" }}));
@@ -264,6 +304,51 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             files::Seen::Picture => json!({"kind": "picture"}),
             files::Seen::Other => json!({"kind": "other"}),
         }),
+        "files.ticket" => {
+            app.files()?.open(&path)?;
+            Ok(json!({"ticket": house.people.ticket(&me.id, path, args["view"] == true)?}))
+        }
+        // Nothing about a password is ever written in the log.
+        "lock.set" | "lock.off" => {
+            let new = if cmd == "lock.set" { args["new"].as_str().unwrap_or("") } else { "" };
+            if cmd == "lock.set" && new.is_empty() { return Err("Type a password first.".into()); }
+            let key = house.people.set(&me.id, args["now"].as_str().unwrap_or(""), new)?;
+            let mut s = app.lock();
+            note(&mut s, cmd.into());
+            Ok(json!({"key": key, "text": if new.is_empty() { "You have no password now." } else if me.locked() { "Changed. Your other screens are locked now." } else { "Your password is set." }}))
+        }
+        "lock.idle" => {
+            house.people.set_idle(&me.id, args["minutes"].as_u64().unwrap_or(99) as u32)?;
+            say("Saved.")
+        }
+        "lock.now" => {
+            if !me.locked() && house.people.all()?.len() < 2 { return Err("You have no password, so there's nothing to lock. You can set one here.".into()); }
+            house.people.lock(&me.id);
+            say("Locked.")
+        }
+        "user.add" | "user.remove" if me.id != people::OWNER => Err("Only the owner of this computer can do that.".into()),
+        "user.add" => {
+            let name = arg("name");
+            let id = house.people.add(&name, args["password"].as_str().unwrap_or(""), |i| house.folder(i).exists())?;
+            if let Err(e) = house.open(&id) { let _ = house.people.remove(&id); return Err(e); }
+            let mut s = app.lock();
+            note(&mut s, format!("user.add name=\"{name}\""));
+            say(format!("Added {name}."))
+        }
+        "user.remove" => {
+            let p = house.people.get(&arg("id"))?;
+            if p.id == people::OWNER { return Err("The owner can't be removed.".into()); }
+            let _one = house.starting.lock().unwrap_or_else(|e| e.into_inner());
+            if house.app(&p.id).is_ok_and(|a| a.lock().agents.iter().any(|a| a.active())) { return Err(format!("An agent is still working for {}. Stop it first.", p.name)); }
+            if !sure { return Ok(json!({"text": format!("Remove {}? They won't be able to sign in. Their files are put aside, not deleted.", p.name), "confirm": "remove"})); }
+            house.people.remove(&p.id)?;
+            house.apps().remove(&p.id);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            fs::rename(house.folder(&p.id), house.folder(&format!("removed-{}-{now}", p.id))).map_err(|e| format!("{} is removed, but I couldn't put their files aside: {e}", p.name))?;
+            let mut s = app.lock();
+            note(&mut s, format!("user.remove name=\"{}\"", p.name));
+            say(format!("Removed {}.", p.name))
+        }
         "files.trashed" => Ok(json!({"trash": app.files()?.trashed()})),
         "files.trash" => {
             let project = path.trim_matches('/').split('/').next().unwrap_or("").to_string();
@@ -313,11 +398,10 @@ fn trusted(r: &Request) -> bool {
 
 /// Sends one file: a picture to look at, or anything as a download. Nothing an
 /// agent wrote is ever opened as a web page here.
-fn send_file(app: &Arc<App>, r: Request, query: &str) {
-    let view = query.starts_with("view=");
-    let path = query.split_once('=').and_then(|(_, p)| files::unescape(p)).unwrap_or_default();
+fn send_file(house: &House, r: Request, query: &str) {
+    let Some((who, path, view)) = house.people.redeem(query) else { let _ = r.respond(Response::from_string("That link has run out.").with_status_code(403)); return };
     let kind = if view { files::picture(&path) } else { Some("application/octet-stream") };
-    let found = app.files().and_then(|f| f.open(&path));
+    let found = house.app(&who).and_then(|a| a.files()).and_then(|f| f.open(&path));
     let (Some(kind), Ok((f, size))) = (kind, found) else { let _ = r.respond(Response::from_string("Not found.").with_status_code(404)); return };
     let name: String = path.rsplit('/').next().unwrap_or("").bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
     let _ = r.respond(Response::new(200.into(), vec![header("Content-Type", kind), header("X-Content-Type-Options", "nosniff"), header("Cache-Control", "no-store"),
@@ -325,73 +409,95 @@ fn send_file(app: &Arc<App>, r: Request, query: &str) {
         header("Content-Disposition", &format!("{}; filename*=UTF-8''{name}", if view { "inline" } else { "attachment" }))], f, Some(size as usize), None));
 }
 
-fn serve(app: &Arc<App>, mut r: Request) {
+fn serve(house: &House, mut r: Request) {
     if trusted(&r) && r.method() == &Method::Get {
-        if let Some(q) = r.url().strip_prefix("/api/file?").map(String::from) { return send_file(app, r, &q); }
+        if let Some(q) = r.url().strip_prefix("/api/file?t=").map(String::from) { return send_file(house, r, &q); }
     }
     let reply = |code: u16, kind: &str, body: String| Response::from_string(body).with_status_code(code)
         .with_header(header("Content-Type", kind)).with_header(header("Cache-Control", "no-store"))
         .with_header(header("X-Frame-Options", "DENY")).with_header(header("X-Content-Type-Options", "nosniff"));
     let js = "application/json";
+    let get = |k: &'static str| r.headers().iter().find(|h| h.field.equiv(k)).map(|h| h.value.as_str().to_string()).unwrap_or_default();
     let out = if !trusted(&r) { reply(403, js, json!({"error": "Not allowed."}).to_string()) } else {
         match (r.method().clone(), r.url()) {
+            // The page itself holds nothing private. Everything below needs someone signed in.
             (Method::Get, "/") => reply(200, "text/html; charset=utf-8", SCREEN.into()),
+            (Method::Post, "/api/unlock" | "/api/setup") => {
+                let mut body = String::new();
+                let _ = r.as_reader().take(4096).read_to_string(&mut body);
+                let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                let text = |k: &str| v[k].as_str().unwrap_or("");
+                let done = if r.url() == "/api/unlock" { house.people.unlock(text("id"), text("secret")) } else { house.people.setup(text("name"), text("secret")) };
+                reply(200, js, match done { Ok(k) => json!({"key": k}), Err(e) => json!({"error": e}) }.to_string())
+            }
+            _ => match house.people.check(&get("X-Key"), get("X-Active") == "1") {
+                None => reply(401, js, json!({"error": "This computer is locked.", "locked": true, "setup": house.people.fresh(), "people": house.people.list()}).to_string()),
+                Some(me) => match house.app(&me.id) {
+                    Err(e) => reply(500, js, json!({"error": e}).to_string()),
+                    Ok(app) => { let (code, body) = signed_in(house, &me, &app, &mut r); reply(code, js, body) }
+                }
+            }
+        }
+    };
+    let _ = r.respond(out);
+}
+
+/// Requests from someone who has signed in. They only ever reach their own `app`.
+fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request) -> (u16, String) {
+    match (r.method().clone(), r.url()) {
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
                 let s = app.lock();
-                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status()}).to_string())
+                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();
                 let v: Value = match r.as_reader().take(64 * 1024).read_to_string(&mut body) { Ok(_) => serde_json::from_str(&body).unwrap_or(Value::Null), Err(_) => Value::Null };
-                match command(app, v["cmd"].as_str().unwrap_or(""), &v["args"]) {
-                    Ok(x) => reply(200, js, x.to_string()),
-                    Err(e) => reply(200, js, json!({"error": e}).to_string()),
+                match command(house, me, app, v["cmd"].as_str().unwrap_or(""), &v["args"]) {
+                    Ok(x) => (200, x.to_string()),
+                    Err(e) => (200, json!({"error": e}).to_string()),
                 }
             }
             (Method::Post, u) if u.starts_with("/api/upload?path=") => {
                 let path = files::unescape(&u["/api/upload?path=".len()..]).unwrap_or_default();
                 let done = app.files().and_then(|f| f.add(&path, r.as_reader()));
-                reply(200, js, match done { Ok(n) => { let mut s = app.lock(); s.log.insert(0, format!("files.add \"{n}\"")); s.log.truncate(30); app.save(&s); json!({"name": n}) } Err(e) => json!({"error": e}) }.to_string())
+                (200, match done { Ok(n) => { let mut s = app.lock(); s.log.insert(0, format!("files.add \"{n}\"")); s.log.truncate(30); app.save(&s); json!({"name": n}) } Err(e) => json!({"error": e}) }.to_string())
             }
             (Method::Post, "/api/voice") => {
                 let mut wav = vec![];
                 let read = r.as_reader().take(voice::MAX as u64 + 1).read_to_end(&mut wav);
                 let names: Vec<String> = app.lock().agents.iter().map(|a| a.name.clone()).collect();
                 let heard = read.map_err(|e| e.to_string()).and_then(|_| voice::hear(&wav, &names));
-                reply(200, js, match heard { Ok(t) => json!({"text": t}), Err(e) => json!({"error": e}) }.to_string())
+                (200, match heard { Ok(t) => json!({"text": t}), Err(e) => json!({"error": e}) }.to_string())
             }
-            _ => reply(404, js, json!({"error": "Not found."}).to_string()),
-        }
-    };
-    let _ = r.respond(out);
+            _ => (404, json!({"error": "Not found."}).to_string()),
+    }
 }
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "wall") { std::process::exit(wall::enter(&args[1..])); }
     let home = PathBuf::from(env::var("HOME").expect("HOME is not set"));
-    let (projects, data, conf) = (home.join("projects"), home.join(".local/share/agentos"), home.join(".config/agentos"));
-    for d in [&projects, &data.join("undo"), &conf] { fs::create_dir_all(d).expect("can't create folders"); }
-    let mut state: State = match fs::read(data.join("state.json")) {
-        Ok(b) => serde_json::from_slice(&b).expect("state.json is damaged; move it away to start fresh"),
-        Err(_) => State::default(),
-    };
-    let app = Arc::new(App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: home.join(".local/bin/claude"), program: env::current_exe().expect("can't find myself") });
-    // Anything still running from before a crash.
-    agent::kill_scope("agentos-agent-*.scope");
-    for a in state.agents.iter_mut().filter(|a| a.active()) {
-        a.state = "stop".into(); a.q = None; a.result = "Stopped when the system restarted.".into();
-        agent::record(&app, a);
+    let port = env::var("AGENTOS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
+    let data = home.join(".local/share/agentos");
+    let people = people::People::new(data.join("people.json"));
+    // For someone who forgot their password. It needs the Pi's own login.
+    if args.first().is_some_and(|a| a == "reset-lock") {
+        match people.reset(args.get(1).map(String::as_str)) { Ok(t) => println!("{t}"), Err(e) => { eprintln!("{e}"); std::process::exit(1) } }
+        return;
     }
-    *app.lock() = state;
+    agent::kill_scope("agentos-agent-*.scope");
+    let house = Arc::new(House { home, people, apps: Mutex::default(), starting: Mutex::default() });
+    // The owner's files open even before anyone is set up.
+    let ids = house.people.all().unwrap_or_default().into_iter().map(|p| p.id).filter(|i| i != people::OWNER);
+    for id in std::iter::once(people::OWNER.to_string()).chain(ids) { if let Err(e) = house.open(&id) { eprintln!("{id}: {e}"); } }
     thread::spawn(local::warm_up);
     thread::spawn(wifi::watch);
     // Only reachable from this machine. Your Mac gets in through SSH.
-    let server = Arc::new(Server::http(("127.0.0.1", PORT)).expect("can't open the port"));
-    println!("agentos is ready on http://127.0.0.1:{PORT}");
-    let workers: Vec<_> = (0..4).map(|_| { let (app, server) = (app.clone(), server.clone());
-        thread::spawn(move || while let Ok(r) = server.recv() { serve(&app, r) }) }).collect();
+    let server = Arc::new(Server::http(("127.0.0.1", port)).expect("can't open the port"));
+    println!("agentos is ready on http://127.0.0.1:{port}");
+    let workers: Vec<_> = (0..4).map(|_| { let (house, server) = (house.clone(), server.clone());
+        thread::spawn(move || while let Ok(r) = server.recv() { serve(&house, r) }) }).collect();
     for w in workers { let _ = w.join(); }
 }
 

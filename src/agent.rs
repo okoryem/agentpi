@@ -21,7 +21,7 @@ Finish with one or two short plain sentences saying what you made and how to use
 const ASK_EVERYTHING: &str = r#"{"permissions":{"ask":["Bash","Read","Write","Edit","NotebookEdit","Glob","Grep","WebFetch","WebSearch"]}}"#;
 
 /// Each agent gets its own systemd scope, which holds everything it starts.
-fn scope(id: &str) -> String { format!("agentos-agent-{id}.scope") }
+fn scope(app: &App, id: &str) -> String { format!("agentos-agent-{}-{id}.scope", app.who) }
 
 pub fn kill_scope(name: &str) {
     let _ = Command::new("systemctl").args(["--user", "kill", "--signal=KILL", name]).stderr(Stdio::null()).status();
@@ -48,7 +48,7 @@ pub fn kill(app: &App, id: &str) {
     if let Some(l) = live.get(id) {
         // Covers the moment before the scope exists.
         let _ = Command::new("kill").args(["-KILL", &l.pid.to_string()]).stderr(Stdio::null()).status();
-        kill_scope(&scope(id));
+        kill_scope(&scope(app, id));
     }
 }
 
@@ -92,7 +92,7 @@ fn run(app: Arc<App>, a: Agent) {
     let id = a.id.as_str();
     let project = app.projects.join(&a.project);
     let child = Command::new("systemd-run")
-        .args(["--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=300", "--unit", &scope(id), "--"]).arg(&app.claude)
+        .args(["--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=300", "--unit", &scope(&app, id), "--"]).arg(&app.claude)
         .args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--permission-prompt-tool", "stdio", "--permission-mode", "default",
             // Ignore settings files, so a project can't give itself permissions.

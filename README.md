@@ -16,6 +16,7 @@ The goal is an operating system designed for AI to control: one short list of co
 - Talk instead of typing, with speech recognition that runs on the Pi, and hear short replies
 - Control volume and mute, and connect Bluetooth speakers, headphones, keyboards and mice
 - Look through your projects, add and download files, and get things back from the trash
+- Share it: each person has their own projects, agents, history and look, with a password of any length or none
 - Restyle the screen by typing ("make the glass darker") or by editing `screen.conf`
 
 ## Safety
@@ -34,7 +35,7 @@ Known limits:
 - A command you allow online can send out anything in its project, and can reach other devices on your home network.
 - Memory and disk use aren't limited yet, so a runaway command could slow or fill the Pi.
 - Undo covers files inside the project only. It doesn't cover the contents of Git repositories an agent creates there.
-- The screen listens on `127.0.0.1` and is reached through SSH. It has no login of its own, so any program or user on either computer can use it while it's connected. Don't expose the port to a network.
+- The screen listens on `127.0.0.1` and is reached through SSH. Don't expose the port to a network.
 
 This is an early prototype and hasn't had an independent security review.
 
@@ -76,7 +77,9 @@ To use it on a monitor, run `./install-screen.sh` too. It asks for your Pi passw
 - hides most startup text, keeping copies of `cmdline.txt` and `config.txt` ending in `.before-agentos`
 - lets your user restart, shut down and change Wi-Fi without a password
 
-**The monitor has no lock screen yet.** Anyone with a keyboard on the Pi can use it. The screen has been tested with a virtual monitor, not a real one.
+**The first screen asks for your name and an optional password,** and nothing else works until you've done that. The first person is the owner, who can add and remove others by asking for "people". Without a password, anyone with a keyboard on the Pi, or any program on either computer while it's connected, can use it as you. While it's locked, the program answers nobody, not just the screen. Forgot a password? Log in to the Pi and run `~/.local/bin/agentos reset-lock`, or `reset-lock "Their name"` for someone else.
+
+People are kept apart by this program, not by Linux. Everyone shares one Linux account, one Claude sign-in, Wi-Fi, sound and Bluetooth. Anyone who can log in to the Pi itself, or who takes the card, can read everyone's files. The screen has been tested with a virtual monitor, not a real one.
 
 To keep it running when you're logged out without the monitor setup, run `loginctl enable-linger` on the Pi. It has been tested on a Raspberry Pi 4 (4 GB) with Debian 13, deployed from a Mac.
 
@@ -93,18 +96,19 @@ To keep it running when you're logged out without the monitor setup, run `loginc
 | `src/voice.rs` | Speech to text |
 | `src/sound.rs`, `src/bluetooth.rs` | Volume, speakers and Bluetooth devices |
 | `sound/` | Sets up sound and Bluetooth on the Pi |
+| `src/people.rs` | Who can use it, passwords and locking |
 | `src/files.rs` | Browsing projects, and the trash |
 | `src/wifi.rs` | Finding and joining Wi-Fi networks |
 | `src/screen.html` | The whole screen |
 | `screen/` | Everything that puts the screen on a monitor |
 
-On the Pi, projects live in `~/projects`, the look in `~/.config/agentos/screen.conf`, and state and undo history in `~/.local/share/agentos`.
+On the Pi, the owner's projects live in `~/projects`, the look in `~/.config/agentos/screen.conf`, and state and undo history in `~/.local/share/agentos`. Everyone else's are in `~/people`.
 
-Run the tests with `cargo test`. They cover path checks, permission levels, command quoting, naming and undo. The wall, the agent runner and the screen have only been tested by hand.
+Run the tests with `cargo test`. They cover path checks, permission levels, command quoting, naming, undo, files and passwords. The wall, the agent runner and the screen have only been tested by hand.
 
 ## Next
 
-1. A lock screen, backups and updates
+1. Backups and updates
 2. First-time setup and an image you can flash
 3. Support for more AI companies, installed by asking
 4. Use it safely from a phone

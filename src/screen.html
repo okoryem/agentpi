@@ -71,6 +71,8 @@ code{overflow-wrap:anywhere}
 #wf{display:grid;gap:10px;padding:12px 0 16px}#wf input[type=password],#wf input[type=text]{font:inherit;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;min-width:0;width:100%}
 #vol{width:100%;height:44px;accent-color:var(--acc)}.crumbs{align-items:center;margin-bottom:12px}.crumbs span{padding:0 8px;overflow-wrap:anywhere}
 pre.look{max-height:46vh;overflow:auto;margin:0}img.look{display:block;max-width:100%;max-height:50vh;margin:auto;border-radius:10px}
+#lock{position:fixed;inset:0;z-index:9;display:grid;place-items:center}#lock[hidden]{display:none}#lf{width:min(440px,calc(100vw - 32px));padding:22px;display:grid;gap:12px}#lt,#lr,#lq,#lw{display:grid;gap:10px}#lt[hidden],#lr[hidden],#lq[hidden],#lw:empty{display:none}#lw button{text-align:left}#lw button[aria-pressed=true]{outline:2px solid currentColor}#lt h1{font-size:1.7em;font-weight:600;margin:0}#lt{margin-bottom:8px}#lm:empty{display:none}
+#ln,#lp,#lp2,#sheet select{font:inherit;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:10px 12px;min-height:44px;min-width:0}#sheet option{color:#111}
 #wf label.show{display:flex;gap:8px;align-items:center}
 textarea{width:100%;height:min(330px,46vh);padding:14px;font-size:16px;line-height:1.55;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;resize:none;white-space:pre;overflow:auto}
 /* dashboard layout */
@@ -109,6 +111,7 @@ pre{margin:0;max-height:260px;overflow:auto;padding:12px;border-radius:12px;back
 <div id="pop" class="glass" aria-live="polite"></div>
 <button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg><i id="dot"></i></button>
 <aside id="panel" class="glass off" aria-label="Agents and commands"></aside>
+<div id="lock" role="dialog" aria-label="Locked" hidden><form id="lf" class="glass"><div id="lt" hidden><h1>Welcome</h1><p>Who’s using this computer?</p><label for="ln">Your name</label><input id="ln" autocomplete="off" spellcheck="false" maxlength="30"></div><div id="lw"></div><div id="lq"><label for="lp" id="ll">PIN or password</label><input id="lp" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div id="lr" hidden><label for="lp2">Type it again</label><input id="lp2" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="dim">It can be any length. Leave both empty if you don’t want one, but then anyone at this computer can use it.</p></div><button class="pri" id="lg">Unlock</button><p id="lm" aria-live="polite"></p></form></div>
 <div id="sheet" class="glass" role="dialog" aria-labelledby="st" hidden>
 <div class="row" style="justify-content:space-between"><h3 id="st"></h3><button data-do="closesheet" id="sx">Close</button></div>
 <p id="sm" aria-live="polite"></p><div id="sb"></div>
@@ -152,7 +155,7 @@ function paint(){
 const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
 let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
 const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
-const B=(d,t,c='',w='')=>`<button id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
+const B=(d,t,c='',w='')=>`<button type="button" id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
 const busy=a=>a.state==='run'||a.state==='need';
 const bar=a=>`<span class="st" role="img" aria-label="${a.steps.length} steps so far">${a.steps.slice(-12).map((_,i,x)=>`<i class="${i===x.length-1&&busy(a)?'n':'d'}"></i>`).join('')}</span>`;
 const say1=a=>a.undone?'Undone':a.state==='need'?'Waiting for your answer':a.state==='stop'?'Stopped':a.state==='fail'?'Ran into a problem':a.state==='done'?'Finished'+(a.files.length?', '+nf(a.files.length)+' changed':''):a.steps.at(-1)||'Starting';
@@ -166,19 +169,21 @@ function draw(){
  const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard';
  const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${h.task?B('startit','Start an agent instead'):''}${B('cancel','Cancel')}</div>`:h.task?`<div class="row">${B('startit','Start an agent on it','pri')}${B('cancel','Cancel')}</div>`:''}`:'';
  if($('heard').dataset.h!==hh){$('heard').dataset.h=hh;$('heard').innerHTML=hh}
- $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
+ $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=S.locked||!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
  $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
- const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
+ const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('lock','Password','','x-')}${B('people','People','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
  $('mic').className=S.mic==='on'?'on':'';$('mic').disabled=S.mic==='work';$('mic').setAttribute('aria-pressed',S.mic==='on');$('mic').setAttribute('aria-label',S.mic==='on'?'Stop listening':'Talk');
  $('say').placeholder=S.mic==='on'?'Listening…':S.mic==='work'?'Working out what you said…':'What do you want done?';
+ drawLock();
+ for(const e of document.body.children)if(e.id!=='lock'&&e.tagName!=='SCRIPT')e.inert=!!S.locked;
  drawSheet();
  if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true})}
 const tell=(cmd,text,x)=>{S.heard={cmd,text,...x}};
-const openBar=()=>{S.bar=S.used=true;draw();$('say').focus()};
+const openBar=()=>{if(S.locked)return;S.bar=S.used=true;draw();$('say').focus()};
 /* ---- voice ---- */
 const SPEAK={on:localStorage.speak!=='off',next:false,seen:null};
 function speak(t){if(!SPEAK.on||!t||!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
@@ -205,7 +210,7 @@ async function listen(){
  m.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());
   try{if(drop)return;if(spoke<=2)return tell('','I didn’t hear anything.');
    const a=await ctx.decodeAudioData(await new Blob(bits,{type:m.mimeType}).arrayBuffer()),o=new OfflineAudioContext(1,Math.min(29.5*16000,Math.ceil(a.duration*16000)),16000),n=o.createBufferSource();n.buffer=a;n.connect(o.destination);n.start();
-   const r=await(await fetch('/api/voice',{method:'POST',headers:{'X-Agentos':'1'},body:wav((await o.startRendering()).getChannelData(0))})).json();
+   const r=await(await call('/api/voice',{method:'POST',body:wav((await o.startRendering()).getChannelData(0))})).json();
    if(drop||!S.bar)return;
    if(r.error||!r.text)tell('',r.error||'I didn’t catch that. Try again.');else{$('say').value=r.text;SPEAK.next=true;tell('','Is that right? Press Go, or fix it first.')}
   }catch{tell('','Something went wrong with that recording. Try again.')}
@@ -216,7 +221,7 @@ const SHEETS={};let sheetHTML='';
 function drawSheet(){const k=S.sheet;$('sheet').hidden=!k;if(!k){sheetHTML='';return}
  const w=SHEETS[k.kind];$('st').textContent=w.title;const m=w.message(k);if($('sm').textContent!==m)$('sm').textContent=m;
  const h=w.body(k);if(h!==sheetHTML){sheetHTML=h;$('sb').innerHTML=h}}
-function openSheet(kind,x={}){S.sheet={kind,...x};S.bar=S.panel=false;S.used=true;S.heard=null;draw();$('sx').focus()}
+function openSheet(kind,x={}){if(S.locked)return;S.sheet={kind,...x};S.bar=S.panel=false;S.used=true;S.heard=null;draw();$('sx').focus()}
 function closeSheet(){S.sheet=null;draw();$('tab').focus()}
 SHEETS.wifi={title:'Wi-Fi',
  message:k=>k.error||(k.asked&&S.wifi.message)||(k.nets?'':'Looking for networks…'),
@@ -224,7 +229,7 @@ SHEETS.wifi={title:'Wi-Fi',
 function scan(){const k=S.sheet;k.nets=null;k.pick=null;k.error='';send('wifi.list').then(r=>{if(S.sheet!==k)return;k.nets=r.networks||[];k.error=r.error||(k.nets.length?'':'No networks found.');draw()})}
 function openWifi(){openSheet('wifi');scan();draw()}
 $('sheet').addEventListener('change',e=>{if(e.target.id==='ws')$('wp').type=e.target.checked?'text':'password'});
-$('sheet').addEventListener('submit',async e=>{e.preventDefault();const k=S.sheet,n=k.nets[k.pick],password=$('wp')?.value||'';
+$('sheet').addEventListener('submit',async e=>{e.preventDefault();if(e.target.dataset.person!=null){const k=S.sheet,name=$('pn').value.trim(),a=$('l1').value;if(a!==$('l2').value){k.note='Those two don’t match.';return draw()}if(!name){k.note='Type their name first.';return draw()}return lockDo('user.add',{name,password:a})}if(e.target.dataset.lock!=null){const k=S.sheet,a=$('l1').value;if(a!==$('l2').value){k.note='Those two don’t match.';return draw()}return lockDo('lock.set',{now:$('l0')?.value||'',new:a})}const k=S.sheet,n=k.nets[k.pick],password=$('wp')?.value||'';
  if(n.lock&&!n.saved&&!password){k.error='Type the password first.';return draw()}
  k.error='';const r=await send('wifi.join',{name:n.name,password});if(r.error)k.error=r.error;else{k.asked=true;k.pick=null}await poll()});
 SHEETS.sound={title:'Sound on the Pi',message:k=>k.note||(k.s?'':'Checking…'),
@@ -238,27 +243,60 @@ SHEETS.bt={title:'Bluetooth',message:k=>k.error||(k.asked&&S.bt.message)||(k.loo
 async function btList(look){const k=S.sheet;k.look=look;k.error='';if(look)k.asked=false;draw();const r=await send('bluetooth.list',{look});if(S.sheet!==k)return;k.look=false;k.error=r.error||'';if(r.devices)k.list=r.devices;draw()}
 function openBt(){openSheet('bt');btList(true)}
 let btBusy=false;function btDone(){const was=btBusy;btBusy=!!S.bt.busy;if(was&&!btBusy&&S.sheet?.kind==='bt')btList(false)}
-const size=n=>n<1000?n+' bytes':n<1e6?Math.round(n/1e3)+' KB':(n/1e6).toFixed(1)+' MB',url=(k,p)=>'/api/file?'+k+'='+encodeURIComponent(p);
+const size=n=>n<1000?n+' bytes':n<1e6?Math.round(n/1e3)+' KB':(n/1e6).toFixed(1)+' MB';
 SHEETS.files={title:'Files',message:k=>k.note||(k.busy?'One moment…':''),
  body:k=>{const at=k.path?k.path.split('/'):[],here=k.view?at.concat(k.view.name):at;
   if(k.bin)return `<div class="row crumbs">${B('fgo','Projects')}<span aria-current="page">Trash</span></div>${k.bin.map((g,i)=>`<div class="net" style="padding:0 0 0 14px"><b>${esc(g.from)}</b>${B('fback '+i,'Put back')}</div>`).join('')||'<p>The trash is empty.</p>'}`;
   const crumbs=`<div class="row crumbs">${here.length?B('fup 0','Projects'):'<span aria-current="page">Projects</span>'}${here.map((c,i)=>i===here.length-1?`<span aria-current="page">${esc(c)}</span>`:B('fup '+(i+1),esc(c))).join('')}</div>`;
-  if(k.view){const v=k.view,p=k.path+'/'+v.name;return crumbs+(v.kind==='text'?`<pre class="look" tabindex="0">${esc(v.content)||' '}</pre>`:v.kind==='picture'?`<img class="look" src="${esc(url('view',p))}" alt="${esc(v.name)}">`:'<p>I can’t show this kind of file, but you can download it.</p>')+`<div class="row" style="margin-top:12px"><a class="btn" href="${esc(url('get',p))}" download="${esc(v.name)}">Download</a>${k.sure?B('fdel','Yes, move it to the trash','pri')+B('fkeep','Keep it'):B('fsure','Move to trash')}</div>`}
+  if(k.view){const v=k.view;return crumbs+(v.kind==='text'?`<pre class="look" tabindex="0">${esc(v.content)||' '}</pre>`:v.kind==='picture'?`<img class="look" src="/api/file?t=${v.ticket}" alt="${esc(v.name)}">`:'<p>I can’t show this kind of file, but you can download it.</p>')+`<div class="row" style="margin-top:12px">${B('fget','Download')}${k.sure?B('fdel','Yes, move it to the trash','pri')+B('fkeep','Keep it'):B('fsure','Move to trash')}</div>`}
   return crumbs+(k.items||[]).map((f,i)=>`<button class="net" id="fi-${i}" data-do="fopen ${i}"><b>${esc(f.name)}</b><span class="dim">${f.dir?(k.path?'Folder':'Project'):size(f.size)}</span></button>`).join('')+(k.items&&!k.items.length?`<p>${k.path?'Nothing in here yet.':'No projects yet. Ask for something to be built and it will show up here.'}</p>`:'')+(k.hidden?`<p class="dim">${k.hidden} hidden</p>`:'')+`<div class="row" style="margin-top:12px">${k.path?B('fadd','Add a file')+(k.sure?B('fdel','Yes, move this folder to the trash','pri')+B('fkeep','Keep it'):B('fsure','Move this folder to trash')):B('fbin','Trash')}</div>`}};
-async function fileList(path,note=''){const k=S.sheet;k.busy=true;k.note='';draw();const r=await send('files.list',{path});if(S.sheet!==k)return;k.busy=false;k.bin=k.view=null;k.sure=false;if(r.error)k.note=r.error;else{k.path=path;k.items=r.items;k.hidden=r.hidden;k.note=note}draw()}
+async function fileList(path,note=''){const k=S.sheet;if(!k)return;k.busy=true;k.note='';draw();const r=await send('files.list',{path});if(S.sheet!==k)return;k.busy=false;k.bin=k.view=null;k.sure=false;if(r.error)k.note=r.error;else{k.path=path;k.items=r.items;k.hidden=r.hidden;k.note=note}draw()}
 async function fileBin(note=''){const k=S.sheet,r=await send('files.trashed');if(S.sheet!==k)return;k.note=r.error||note;k.bin=r.trash||[];k.view=null;draw()}
 function openFiles(path=''){openSheet('files',{path:''});return fileList(path)}
 const picker=Object.assign(document.createElement('input'),{type:'file',multiple:true});
 picker.addEventListener('change',async()=>{const k=S.sheet,list=[...picker.files];picker.value='';if(k?.kind!=='files'||!k.path)return;const path=k.path,ok=[];let bad='';k.busy=true;draw();
- for(const f of list){if(f.size>100*1048576){bad=f.name+' is over 100 MB.';continue}try{const r=await(await fetch('/api/upload?path='+encodeURIComponent(path+'/'+f.name),{method:'POST',headers:{'X-Agentos':'1'},body:f})).json();if(r.error)bad=r.error;else ok.push(r.name)}catch{bad='Couldn’t send '+f.name+'.'}}
+ for(const f of list){if(f.size>100*1048576){bad=f.name+' is over 100 MB.';continue}try{const r=await(await call('/api/upload?path='+encodeURIComponent(path+'/'+f.name),{method:'POST',body:f})).json();if(r.error)bad=r.error;else ok.push(r.name)}catch{bad='Couldn’t send '+f.name+'.'}}
  if(S.sheet===k)fileList(path,[ok.length?'Added '+ok.join(', ')+'.':'',bad].join(' ').trim())});
 const fileAct={fgo:()=>fileList(''),fup:n=>fileList(S.sheet.path.split('/').slice(0,+n).join('/')),fbin:()=>fileBin(),fadd:()=>picker.click(),fsure:()=>{S.sheet.sure=true},fkeep:()=>{S.sheet.sure=false},
- fopen:async i=>{const k=S.sheet,f=k.items[+i],p=(k.path?k.path+'/':'')+f.name;if(f.dir)return fileList(p);const r=await send('files.read',{path:p});if(S.sheet!==k)return;k.sure=false;if(r.error)k.note=r.error;else{k.note='';k.view={name:f.name,...r}}},
+ fopen:async i=>{const k=S.sheet,f=k.items[+i],p=(k.path?k.path+'/':'')+f.name;if(f.dir)return fileList(p);const r=await send('files.read',{path:p});if(S.sheet!==k)return;k.sure=false;if(r.error)k.note=r.error;else{if(r.kind==='picture')r.ticket=(await send('files.ticket',{path:p,view:true})).ticket;if(S.sheet!==k)return;k.note='';k.view={name:f.name,...r}}},
+ fget:async()=>{const k=S.sheet,r=await send('files.ticket',{path:k.path+'/'+k.view.name});if(r.error)k.note=r.error;else Object.assign(document.createElement('a'),{href:'/api/file?t='+r.ticket,download:k.view.name}).click()},
  fdel:async()=>{const k=S.sheet,p=k.view?k.path+'/'+k.view.name:k.path,r=await send('files.trash',{path:p});if(S.sheet!==k)return;if(r.error){k.note=r.error;k.sure=false;return}return fileList(p.split('/').slice(0,-1).join('/'),r.text)},
  fback:async i=>{const r=await send('files.restore',{id:S.sheet.bin[+i].id});return fileBin(r.error||r.text)}};
+const F=(id,t,type='password')=>`<label for="${id}">${t}</label><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false">`;
+SHEETS.lock={title:'Your password',message:k=>k.note||'',body:k=>{const on=S.lock?.on,many=S.lock?.people?.length>1;
+ return (on||many?`<div class="row" style="margin-bottom:16px">${B('locknow',many?'Lock or switch person':'Lock now','pri')}</div><label for="li">Lock by itself after</label> <select id="li">${[[5,'5 minutes'],[15,'15 minutes'],[60,'1 hour'],[0,'Never']].map(([v,t])=>`<option value="${v}"${v===S.lock.idle?' selected':''}>${t}</option>`).join('')}</select><p class="dim" style="margin:8px 0 20px">Agents keep working while it’s locked.</p>`:'')
+ +(on?'':'<p>You don’t have a password, so anyone at this computer can use it as you. You can set one of any length.</p>')
+ +`<form id="wf" data-lock>${on?F('l0','Current PIN or password'):''}${F('l1',on?'New one':'PIN or password')}${F('l2','Type it again')}<div class="row"><button class="${on?'':'pri'}" id="ls">${on?'Change it':'Set it'}</button>${on?B('lockoff','Remove my password'):''}</div></form>`}};
+SHEETS.people={title:'People',message:k=>k.note||'',body:k=>{const L=S.lock||{people:[]};
+ return `<p>Everyone has their own projects, agents and look. Wi-Fi, sound, Bluetooth and the Claude sign-in are shared.</p>`+L.people.map(p=>`<div class="row" style="margin:10px 0;align-items:center"><b style="flex:1">${esc(p.name)}${p.id===L.me?' (you)':''}</b><span class="dim">${p.owner?'Owner':p.locked?'Has a password':'No password'}</span>${L.owner&&!p.owner?B('pgone '+p.id,k.sure===p.id?'Yes, remove':'Remove'):''}</div>`).join('')
+ +`<div class="row" style="margin:14px 0 20px">${L.people.length>1?B('locknow','Switch person'):''}${B('lock','Your password','','p-')}</div>`
+ +(L.owner?`<form id="wf" data-person>${F('pn','Add someone: their name','text')}${F('l1','PIN or password (leave empty for none)')}${F('l2','Type it again')}<div class="row"><button class="pri">Add person</button></div></form>`:'<p class="dim">Only the owner can add or remove people.</p>')}};
+let who=null;
+async function lockNow(){const r=await send('lock.now');if(r.error){openSheet('lock');S.sheet.note=r.error;return draw()}localStorage.key='';return poll()}
+function drawLock(){const nu=S.locked==='setup',P=S.people||[],one=P.length===1,p=P.find(x=>x.id===who)||(one?P[0]:null);
+ $('lock').hidden=!S.locked;$('lock').setAttribute('aria-label',nu?'Welcome':'Locked');$('lt').hidden=$('lr').hidden=!nu;$('lq').hidden=!nu&&!p?.locked;$('lg').hidden=!nu&&!p;
+ $('ll').textContent=nu?'PIN or password (optional)':one?'Locked. Type your PIN or password':'PIN or password for '+(p?.name||'');if(!$('lg').disabled)$('lg').textContent=nu?'Start':p?.locked?'Unlock':'Sign in';
+ const h=nu||one?'':'<p>Who’s using this computer?</p>'+P.map(x=>`<button type="button" data-who="${x.id}" aria-pressed="${x.id===p?.id}">${esc(x.name)}</button>`).join('');if($('lw').dataset.h!==h){$('lw').innerHTML=h;$('lw').dataset.h=h}}
+$('lw').addEventListener('click',e=>{const b=e.target.closest('[data-who]');if(!b||$('lg').disabled)return;who=b.dataset.who;$('lm').textContent='';$('lp').value='';drawLock();const p=S.people.find(x=>x.id===who);if(p.locked)$('lp').focus();else $('lf').requestSubmit()});
+let rekey=0;
+async function lockDo(cmd,args){const k=S.sheet;rekey++;let r;try{r=await send(cmd,args);if(r.key)localStorage.key=r.key}finally{rekey--}await polling;await poll();if(S.sheet!==k)return;k.note=r.error||r.text||'';if(!r.error){sheetHTML=''}draw();return r}
+$('sheet').addEventListener('change',e=>{if(e.target.id==='li')lockDo('lock.idle',{minutes:+e.target.value})});
+$('lf').addEventListener('submit',async e=>{e.preventDefault();if($('lg').disabled)return;const nu=S.locked==='setup',secret=$('lp').value,p=S.people?.find(x=>x.id===who)||S.people?.[0],name=$('ln').value.trim();
+ if(nu&&!name){$('lm').textContent='Type your name first.';$('ln').focus();return}if(nu&&secret!==$('lp2').value){$('lm').textContent='Those two don’t match.';$('lp2').focus();return}if(!nu&&(!p||p.locked&&!secret))return;
+ $('lg').disabled=true;$('lm').textContent='Checking…';
+ try{const r=await(await fetch(nu?'/api/setup':'/api/unlock',{method:'POST',headers:head(),body:JSON.stringify(nu?{name,secret}:{id:p.id,secret})})).json();if(!nu||r.key)$('lp').value=$('lp2').value='';if(r.key){localStorage.key=r.key;$('lm').textContent='';await polling;await poll();$('desk').focus({focusVisible:false})}else $('lm').textContent=r.error}
+ catch{$('lm').textContent='Can’t reach the Pi. Try again.'}$('lg').disabled=false;if(S.locked)drawLock(),$('lp').focus()});
 /* ---- talking to the Pi ---- */
+let touched=Date.now();for(const e of ['pointerdown','keydown','wheel','touchstart'])addEventListener(e,()=>{touched=Date.now()},{capture:true,passive:true});
+const head=x=>({'X-Agentos':'1','X-Key':localStorage.key||'','X-Active':Date.now()-touched<6000?'1':'0',...x});
+function shut(b){const how=b.setup?'setup':'lock',P=b.people||[],same=JSON.stringify(P)===JSON.stringify(S.people);S.people=P;if(S.locked===how){if(!same)drawLock();return}who=null;confText=null;
+ // Someone alone here without a password goes straight in.
+ const free=!b.setup&&P.length===1&&!P[0].locked;Object.assign(S,{locked:how,agents:[],log:[],sheet:null,panel:false,bar:false,heard:null,diff:null,open:null,past:[]});rec?.stop(true);window.speechSynthesis?.cancel();SPEAK.seen=null;$('say').value='';$('file').hidden=true;$('conf').value='';draw();if(free)$('lf').requestSubmit();else $(how==='setup'?'ln':'lp').focus()}
+async function call(u,o={}){const k=localStorage.key,r=await fetch(u,{...o,headers:head(o.headers)});
+ // An answer meant for whoever was here before is thrown away.
+ if(k!==localStorage.key)throw 0;if(r.status===401){const b=await r.json();if(!rekey&&k===localStorage.key)shut(b);throw 0}return r}
 async function send(cmd,args={}){
- try{const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Agentos':'1'},body:JSON.stringify({cmd,args})});return await r.json()}
+ try{const r=await call('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,args})});return await r.json()}
  catch{return{error:'I can’t reach the Pi right now.'}}}
 async function run(cmd,args={},label=cmd){
  const r=await send(cmd,args);
@@ -266,9 +304,9 @@ async function run(cmd,args={},label=cmd){
  await poll();return r}
 let confText=null,polling=null;
 function poll(){return polling??=(async()=>{
- try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
-  if(s.conf!==confText&&$('file').hidden&&!saving){confText=s.conf;S.conf=read(s.conf).c;paint()}}
- catch{S.lost=true}
+ try{const r=await call('/api/state');if(!r.ok)throw 0;const k=localStorage.key,s=await r.json();if(k!==localStorage.key)throw 0;S.locked=false;S.lock=s.lock;S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
+  if(s.conf!==confText&&$('file').hidden&&!saving){confText=localStorage.look=s.conf;S.conf=read(s.conf).c;paint()}}
+ catch{S.lost=!S.locked}
  polling=null;draw()})()}
 let saving=0;
 async function save(what){saving++;confText=write(S.conf);const r=await send('screen.set',{text:confText,what});saving--;if(r.error)tell('',r.error);poll()}
@@ -323,7 +361,7 @@ async function guess(t){
  return tell('',r.error?r.error+' I can still start an agent on that.':'I’m not sure what you mean. Try other words, or start an agent on it.',{task:t})}
 /* ---- understanding a request ---- */
 const named=a=>`agent="${a.name}"`;
-async function hear(t){
+async function hear(t){if(S.locked)return;
  const l=t.toLowerCase(),find=n=>S.agents.find(a=>new RegExp('\\b'+n(a).replace(/[^\w ]/g,'.')+'\\b').test(l)),a=find(a=>a.name.toLowerCase())||find(a=>a.name.toLowerCase().split(' ')[0]),need=by('need'),on=by('run','need');
  const wasLook=S.look;S.look=false;
  if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
@@ -331,6 +369,10 @@ async function hear(t){
  if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
  if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)\b[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?[.!?]?$/.test(l))return openBt();
  if(/^(please )?((open|show|browse|see|find|view|list)\b.*\b(files?|folders?)|files|(open |show )?(the )?trash)[.!?]?$/.test(l)&&!/(settings|config|conf|text) ?file/.test(l)){await openFiles(a?.project||'');if(/trash/.test(l))await fileBin();return}
+ if(/^(please )?lock( (it|up|the |this |my )?( ?(screen|computer|pi|system))?)?( now)?[.!]?$/.test(l))return lockNow();
+ if(/^(please )?(switch|change) (user|person|people|account|profile)s?[.!]?$|^(please )?(log|sign) (me )?out[.!]?$/.test(l))return S.lock?.people.length>1?lockNow():openSheet('people');
+ if(/^(please )?((open|show|manage|see|list) (me )?(the )?(people|users|accounts)|(add|create|make|remove|delete) (a |an |another |new |a new )*(user|person|account)|people|users)( settings)?[.?!]?$/.test(l))return openSheet('people')
+ if(/^(please )?(open|show|set( up)?|change|add|turn (on|off)|remove|make)\b.*\b(pin|password|passcode|lock( screen| settings)?)[.!?]?$/.test(l)&&!a&&!/wi-?fi/.test(l))return openSheet('lock');
  {const v=l.replace(/^(please |can you |could you )+/,'').replace(/[.!?]+$/,'');let m,c;
   if(/^(open |show |choose )?(the )?(sound|audio|volume|speakers?)( settings| window)?$/.test(v))return openSound();
   if(/^(play|do) (a |the )?(test sound|sound test)$|^test (the )?(sound|speakers?|audio)$/.test(v))return run('sound.test');
@@ -361,7 +403,7 @@ const act={
  panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
  mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
  sound:c=>c?soundDo('sound.set',{change:c}):openSound(),chime:()=>soundDo('sound.test'),speaker:i=>soundDo('sound.output',{id:S.sheet.s.outputs[+i].id}),
- ...fileAct,files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
+ ...fileAct,lock:()=>openSheet('lock'),locknow:lockNow,people:()=>openSheet('people'),pgone:async id=>{const k=S.sheet;if(k.sure!==id){k.sure=id;k.note='Remove '+S.lock.people.find(p=>p.id===id)?.name+'? They won’t be able to sign in. Their files are put aside, not deleted.';return}k.sure=null;return lockDo('user.remove',{id,confirmed:true})},lockoff:()=>{const now=$('l0').value;if(!now){S.sheet.note='Type your current PIN or password first.';$('l0').focus();return}return lockDo('lock.off',{now})},files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
  btdo:async w=>{const k=S.sheet,r=await send('bluetooth.'+w,{id:k.pick});k.error=r.error||'';if(!r.error){k.asked=true;k.pick=null}await poll()},
  wifi:openWifi,scan,closesheet:closeSheet,net:i=>{const k=S.sheet;i=+i;if(k.nets[i].now&&!S.wifi.busy){k.error='You’re already on this network.';return}k.error='';k.pick=k.pick===i?null:i;draw();$('wp')?.focus()},
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
@@ -375,10 +417,12 @@ $('desk').addEventListener('click',()=>{rec?.stop(true);if(S.bar||S.panel){S.bar
 $('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;rec?.stop(true);working=true;const aloud=SPEAK.next;SPEAK.next=false;$('say').value='';try{await hear(t)}finally{working=false}draw();if(aloud&&S.heard)speak(S.heard.text)});
 $('conf').addEventListener('input',()=>{const{c,bad}=read($('conf').value);S.conf=c;$('err').textContent=bad[0]||'';paint();draw()});
 document.addEventListener('keydown',e=>{
+ if(S.locked)return;
  if(e.key==='Escape'){rec?.stop(true);if(!$('file').hidden)closeFile();else if(S.sheet)closeSheet();else if(S.panel)S.panel=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
  if(S.sheet||e.key.length!==1||e.key===' '||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
  S.panel=false;openBar()});
 const clock=()=>{const n=new Date();$('clock').textContent=(n.getHours()%12||12)+':'+String(n.getMinutes()).padStart(2,'0')};
+if(localStorage.look)S.conf=read(localStorage.look).c;
 paint();clock();setInterval(clock,5000);
 (async function loop(){await poll();setTimeout(loop,document.hidden?4000:1000)})();
 }
