@@ -2,7 +2,7 @@
 
 A bare home screen for running coding agents on a Raspberry Pi. You type what you want, a real Claude Code agent does it, and it asks you before it changes files or runs commands.
 
-The goal is an operating system designed for AI to control: one short list of commands that buttons, typing and (later) voice all use. Today it's an early prototype that runs on top of Raspberry Pi OS, not a bootable system.
+The goal is an operating system designed for AI to control: one short list of commands that buttons, typing and (later) voice all use. Today it's an early prototype you install on top of Raspberry Pi OS. There's no image to flash yet.
 
 ## What works
 
@@ -11,6 +11,7 @@ The goal is an operating system designed for AI to control: one short list of co
 - Stop an agent and everything it started
 - See, undo and restore the files an agent changed
 - Say things your own way: a small built-in AI (Qwen3 0.6B) runs on the Pi and works out which command you meant
+- Start straight into the screen on a monitor, and restart or shut down by asking
 - Restyle the screen by typing ("make the glass darker") or by editing `screen.conf`
 
 ## Safety
@@ -60,7 +61,16 @@ cp pi.conf.example pi.conf    # fill in your Pi's login and key
 ./open-screen.command
 ```
 
-To keep it running when you're logged out, run `loginctl enable-linger` on the Pi. It has been tested on a Raspberry Pi 4 (4 GB) with Debian 13, deployed from a Mac.
+To use it on a monitor, run `./install-screen.sh` too. It asks for your Pi password, then:
+
+- installs a full-screen display program and a Chromium that can only open this screen
+- opens the screen on any monitor connected to the Pi, now and at every start
+- hides most startup text, keeping copies of `cmdline.txt` and `config.txt` ending in `.before-agentos`
+- lets your user restart, shut down and change Wi-Fi without a password
+
+**The monitor has no lock screen yet.** Anyone with a keyboard on the Pi can use it. The screen has been tested with a virtual monitor, not a real one.
+
+To keep it running when you're logged out without the monitor setup, run `loginctl enable-linger` on the Pi. It has been tested on a Raspberry Pi 4 (4 GB) with Debian 13, deployed from a Mac.
 
 ## How it fits together
 
@@ -73,6 +83,7 @@ To keep it running when you're logged out, run `loginctl enable-linger` on the P
 | `src/wall.rs` | The wall around everything an agent runs |
 | `src/undo.rs` | Git snapshots, kept outside the project |
 | `src/screen.html` | The whole screen |
+| `screen/` | Everything that puts the screen on a monitor |
 
 On the Pi, projects live in `~/projects`, the look in `~/.config/agentos/screen.conf`, and state and undo history in `~/.local/share/agentos`.
 
@@ -80,10 +91,10 @@ Run the tests with `cargo test`. They cover path checks, permission levels, comm
 
 ## Next
 
-1. Use it safely from a phone
-2. Support for more AI companies, installed by asking
-3. Start straight into the screen on a monitor
-4. First-time setup and an image you can flash
+1. Choose Wi-Fi from the screen, a lock screen and updates
+2. First-time setup and an image you can flash
+3. Support for more AI companies, installed by asking
+4. Use it safely from a phone
 5. Voice, and training the built-in AI on these commands
 
 ## License

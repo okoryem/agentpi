@@ -234,6 +234,8 @@ async function hear(t){
  const wasLook=S.look;S.look=false;
  if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
  if(restyle(l))return;
+ if(/^(please )?(restart|reboot)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.restart');
+ if(/^(please )?(shut ?down|power off|turn off)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.off');
  if(/^(undo|revert)\b/.test(l)){const x=a||S.agents.find(x=>!busy(x)&&x.files.length&&!x.undone);return x?run('changes.undo',{agent:x.id},'changes.undo '+named(x)):tell('','There’s nothing to undo.')}
  if(/^(stop|cancel|pause)\b/.test(l)){const x=a||(on.length===1&&on[0]);return x?run('agent.stop',{agent:x.id},'agent.stop '+named(x)):tell('',on.length?'Which agent? '+on.map(r=>r.name).join(' or ')+'.':'No agents are working.')}
  if(/^(yes|allow|no|don.?t allow)\b/.test(l)&&l.split(' ').length<4)return tell('',need.length?'Use the pop-up to answer, so you can see exactly what you’re allowing.':'Nothing is asking right now.');

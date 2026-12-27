@@ -1,0 +1,2 @@
+# Start the screen when a monitor is plugged in later.
+ACTION=="change", SUBSYSTEM=="drm", ENV{HOTPLUG}=="1", RUN+="/usr/bin/systemctl start --no-block agentos-screen.service"

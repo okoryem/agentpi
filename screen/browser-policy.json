@@ -1,0 +1,7 @@
+{
+  "URLBlocklist": ["*"],
+  "URLAllowlist": ["http://127.0.0.1:7777"],
+  "PasswordManagerEnabled": false,
+  "MetricsReportingEnabled": false,
+  "BrowserSignin": 0
+}

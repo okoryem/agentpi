@@ -1,0 +1,9 @@
+// Lets the agentos user restart, shut down and choose Wi-Fi from the screen.
+// Agents can't use this: the wall hides the system bus from them.
+polkit.addRule(function (action, subject) {
+  var ok = ["org.freedesktop.login1.power-off", "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.power-off-multiple-sessions", "org.freedesktop.login1.reboot-multiple-sessions",
+    "org.freedesktop.NetworkManager.network-control", "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.enable-disable-wifi", "org.freedesktop.NetworkManager.settings.modify.system"];
+  if (subject.user == "AGENTOS_USER" && ok.indexOf(action.id) >= 0) return polkit.Result.YES;
+});

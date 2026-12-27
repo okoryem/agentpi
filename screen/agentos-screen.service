@@ -1,0 +1,26 @@
+[Unit]
+Description=agentos screen on the monitor
+After=systemd-user-sessions.service systemd-logind.service dbus.service
+
+[Service]
+User=AGENTOS_USER
+# With no monitor plugged in, don't start, and save the memory.
+ExecCondition=/bin/sh -c 'grep -qx connected /sys/class/drm/card*-HDMI*/status'
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/cage -s -- /usr/local/lib/agentos/show-screen
+ExecStopPost=+-/usr/bin/chvt 1
+Restart=always
+RestartSec=3
+# Its own virtual terminal. Ctrl+Alt+F1 still gives a normal text login.
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+Environment=XDG_SESSION_TYPE=wayland
+
+[Install]
+WantedBy=multi-user.target

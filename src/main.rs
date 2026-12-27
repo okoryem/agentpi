@@ -218,6 +218,20 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             let v = system();
             say(match (v["temp"].as_f64(), v["free_gb"].as_f64()) { (Some(t), Some(m)) => format!("{t}°C, {m} GB of memory free."), _ => "I can't read the sensors here.".into() })
         }
+        "system.restart" | "system.off" => {
+            let off = cmd == "system.off";
+            let busy = app.lock().agents.iter().filter(|a| a.active()).count();
+            if !sure {
+                let agents = if busy > 0 { format!(" {busy} working agent{} will be stopped.", if busy == 1 { "" } else { "s" }) } else { String::new() };
+                return Ok(json!({"text": format!("{} this computer?{agents}", if off { "Shut down" } else { "Restart" }), "confirm": if off { "shut down" } else { "restart" }}));
+            }
+            let mut s = app.lock();
+            note(&mut s, cmd.into());
+            drop(s);
+            let out = std::process::Command::new("systemctl").args(["--no-ask-password", if off { "poweroff" } else { "reboot" }]).output().map_err(|e| e.to_string())?;
+            if !out.status.success() { return Err("I'm not allowed to do that yet. Run install-screen.sh first.".into()); }
+            say(if off { "Shutting down. Wait for the green light to stop before you unplug it." } else { "Restarting. This takes about a minute." })
+        }
         "screen.set" => {
             let text = args["text"].as_str().unwrap_or("");
             if text.is_empty() || text.len() > 8000 { return Err("That screen file isn't right.".into()); }
