@@ -1,5 +1,6 @@
 //! agentos: one list of commands that the screen, and later your voice, both use.
 mod agent;
+mod local;
 mod policy;
 mod undo;
 mod wall;
@@ -195,6 +196,18 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             note(&mut s, format!("permission.set agent=\"{name}\" {area}={level}"));
             say(format!("Saved for {name}."))
         }
+        "request.understand" => {
+            let text: String = arg("text").chars().take(500).collect();
+            let mut agents: Vec<(String, String)> = vec![];
+            for a in &app.lock().agents {
+                if agents.len() == 8 { break; }
+                if agents.iter().any(|x| x.0 == a.name) { continue; }
+                agents.push((a.name.clone(), match a.state.as_str() {
+                    "run" => "working".into(), "need" => "waiting for an answer".into(), _ if a.undone => "changes undone".into(),
+                    "stop" => "stopped".into(), "fail" => "failed".into(), _ => format!("finished, {} changed", plural(a.files.len())) }));
+            }
+            Ok(json!({"pick": local::understand(&text, &agents, 45)?}))
+        }
         "project.list" => {
             let mut names: Vec<String> = fs::read_dir(&app.projects).map_err(|e| e.to_string())?.flatten()
                 .filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
@@ -273,6 +286,7 @@ fn main() {
         agent::record(&app, a);
     }
     *app.lock() = state;
+    thread::spawn(local::warm_up);
     // Only reachable from this machine. Your Mac gets in through SSH.
     let server = Arc::new(Server::http(("127.0.0.1", PORT)).expect("can't open the port"));
     println!("agentos is ready on http://127.0.0.1:{PORT}");

@@ -1,0 +1,12 @@
+[Unit]
+Description=agentos built-in AI
+
+[Service]
+ExecStart=%h/.local/share/agentos/ai/llama/llama-server -m %h/.local/share/agentos/ai/model.gguf --host 127.0.0.1 --port 7778 -c 2048 -t 4 -np 1 --jinja --offline
+Nice=5
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

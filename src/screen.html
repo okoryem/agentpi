@@ -150,7 +150,7 @@ const row=a=>`<button class="ag" id="o-${a.id}" data-do="open ${a.id}" aria-expa
 let popped='',panelHTML='',dashHTML='';
 function draw(){
  const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard';
- const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${B('cancel','Cancel')}</div>`:''}`:'';
+ const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${h.task?B('startit','Start an agent instead'):''}${B('cancel','Cancel')}</div>`:h.task?`<div class="row">${B('startit','Start an agent on it','pri')}${B('cancel','Cancel')}</div>`:''}`:'';
  if($('heard').dataset.h!==hh){$('heard').dataset.h=hh;$('heard').innerHTML=hh}
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
@@ -198,6 +198,35 @@ function restyle(l){
  return 0}
 function openFile(){$('file').hidden=false;$('conf').value=write(S.conf);$('err').textContent='';S.panel=false;S.past.push({...S.conf});$('conf').focus();$('conf').setSelectionRange(0,0)}
 function closeFile(){$('file').hidden=true;const p=S.past[S.past.length-1];if(p&&write(p)===write(S.conf))S.past.pop();else{S.look=true;save('from=screen.conf');tell('screen.set from=screen.conf','Saved your screen file.')}$('tab').focus()}
+/* ---- the built-in AI, for anything the simple phrases miss ---- */
+const listing=()=>tell('agent.list',(by('run','need').map(r=>`${r.name}: ${say1(r).toLowerCase()}`).join('. ')||'Nothing is working right now')+'.');
+function lookFor(k,v){
+ k=k==='buttons'?'accent':k;v=v.trim().toLowerCase();const c=S.conf;
+ if(k==='glass'&&isNaN(v))v=/dark|solid|less/.test(v)?Math.min(100,c.glass+16):/clear|light|see|more|trans/.test(v)?Math.max(50,c.glass-12):v;
+ if(k==='text'&&isNaN(v))v=/big|large/.test(v)?Math.min(22,c.text+2):/small/.test(v)?Math.max(14,c.text-2):v;
+ if(k==='clock')v=/^(no|none|hide|hidden|false|remove)$/.test(v)?'off':/^(yes|show|true)$/.test(v)?'on':v;
+ if(k==='bar'&&v==='middle')v='center';
+ const ok=Object.hasOwn(KEYS,k)?KEYS[k][1](String(v)):null;return ok===null?null:{[k]:ok}}
+async function guess(t){
+ tell('','Thinking…');draw();
+ const r=await send('request.understand',{text:t}),p=r.pick||{cmd:'unclear'},a=S.agents.find(a=>a.name===p.agent),ai='Built-in AI: '+p.cmd;
+ const offer=(text,verb,go)=>tell(ai,text,{verb,task:p.cmd==='agent.start'?'':t,act:{go}}),no=text=>tell(ai,text,{task:t});
+ switch(p.cmd){
+  case'agent.start':return offer(`Start an agent on “${t}”?`,'start it',()=>run('agent.start',{task:t}));
+  case'agent.list':return listing();
+  case'project.list':case'system.status':return run(p.cmd,{},ai);
+  case'answer':return tell('Built-in AI',p.text);
+  case'model.install':return p.name==='claude'?tell(ai,'Claude is already connected. It does the work when you start an agent.'):tell(ai,'I can’t connect that AI yet. Claude is the only one that works today.');
+  case'wifi.connect':return tell(ai,'I can’t change Wi-Fi from this screen yet.');
+  case'screen.undo':return S.past.length?offer('Put your screen back to how it was before the last change?','put it back',()=>{S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');tell('screen.set','Your screen is back to how it was.')}):no('There’s no screen change to undo.');
+  case'screen.set':{const ch=lookFor(p.setting,p.value||'');return ch?offer(`Change the ${p.setting} to ${Object.values(ch)[0]}?`,'change it',()=>look(ch,'Done.')):no('I’m not sure what to change on your screen.')}}
+ if(a)switch(p.cmd){
+  case'agent.stop':return busy(a)?offer(`Stop ${a.name}? Its work so far is kept.`,'stop it',()=>run('agent.stop',{agent:a.id,confirmed:true},'agent.stop '+named(a))):no(`${a.name} isn’t working right now.`);
+  case'changes.show':S.panel=true;S.open=a.id;S.bar=false;S.heard=null;S.diff=null;return a.files.length?act.diff(a.id):0;
+  case'changes.undo':return a.files.length&&!a.undone?offer(`Undo ${a.name}? ${nf(a.files.length)} will go back to how they were.`,'undo it',()=>run('changes.undo',{agent:a.id,confirmed:true},'changes.undo '+named(a))):no(`${a.name} has nothing to undo.`);
+  case'changes.restore':return a.undone?offer(`Put back the changes ${a.name} made?`,'put them back',()=>run('changes.restore',{agent:a.id},'changes.restore '+named(a))):no(`${a.name} has no undone changes.`);
+  case'permission.set':{const k={files:'write',commands:'run',internet:'net'}[p.area];return offer(`${a.name}, ${PN[k].toLowerCase()}: ${LV[p.level]}. Is that right?`,'set it',()=>run('permission.set',{agent:a.id,area:k,level:p.level},'permission.set '+named(a)))}}
+ return tell('',r.error?r.error+' I can still start an agent on that.':'I’m not sure what you mean. Try other words, or start an agent on it.',{task:t})}
 /* ---- understanding a request ---- */
 const named=a=>`agent="${a.name}"`;
 async function hear(t){
@@ -211,10 +240,11 @@ async function hear(t){
  if(/^(never|always|don.?t) (let|allow)\b/.test(l)){const k=/internet|online|web/.test(l)?'net':/command/.test(l)?'run':/file/.test(l)?'write':null;return a&&k?run('permission.set',{agent:a.id,area:k,level:l[0]==='a'?'yes':'no'},'permission.set '+named(a)):tell('','Say which agent, and whether you mean files, commands or the internet.')}
  if(/^(how (hot|much)|is the pi)|temperature|memory left/.test(l))return run('system.status');
  if(/^(list|show|what are)\b.*\bprojects\b/.test(l))return run('project.list');
- if(/^(what|who|does|is|anything)\b.*(running|happening|working|need|going)/.test(l))return tell('agent.list',(on.map(r=>`${r.name}: ${say1(r).toLowerCase()}`).join('. ')||'Nothing is working right now')+'.');
+ if(/^(what|who|does|is|anything)\b.*(running|happening|working|need|going)/.test(l))return listing();
  if(/^(open|show)\b/.test(l)&&a){S.panel=true;S.open=a.id;S.bar=false;return}
  let task=t.replace(/^(please )?(start|run) an agent (that|to|on|for) /i,''),same;
  for(const x of S.agents){const m=t.match(new RegExp('^(in|on|for) (the |my )?'+x.name.replace(/[^\w ]/g,'.')+'[,: ]+(.+)','i'));if(m){same=x;task=m[3];break}}
+ if(!same&&task===t&&!/^((please|can you|could you|i want you to) )*(build|write|create|code|fix|research|make (me )?an?)\b/.test(l))return guess(t);
  return run('agent.start',same?{task,agent:same.id}:{task},'agent.start'+(same?` project="${same.name}"`:''))}
 const answer=async(id,reply)=>{const a=get(id);if(!a?.q)return;const r=await send('agent.answer',{agent:id,reply,title:a.q.title,why:a.q.why});if(r.error)tell('',r.error);else if(!S.bar)S.heard=null;else tell('agent.answer '+named(a),r.text);await poll()};
 const ask=(cmd,id)=>{S.panel=false;S.bar=S.used=true;return run(cmd,{agent:id},cmd+' '+named(get(id)))};
@@ -223,9 +253,10 @@ const act={
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
  redo:id=>run('changes.restore',{agent:id},'changes.restore '+named(get(id))),
  diff:async id=>{if(S.diff?.id===id){S.diff=null;return}const r=await send('changes.show',{agent:id});S.diff={id,text:r.error||r.diff}},
- cancel:()=>{S.heard=null},confirm:()=>{const{cmd,args,label}=S.heard.act;return run(cmd,{...args,confirmed:true},label)}};
+ cancel:()=>{S.heard=null},startit:()=>run('agent.start',{task:S.heard.task}),
+ confirm:()=>{const{go,cmd,args,label}=S.heard.act;if(go)return go();return run(cmd,{...args,confirmed:true},label)}};
 let working=false;
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel'].includes(k)&&S.bar)$('say').focus()});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel','startit'].includes(k)&&S.bar)$('say').focus()});
 $('desk').addEventListener('click',()=>{if(S.bar||S.panel){S.bar=S.panel=false;S.heard=null;draw()}else openBar()});
 $('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;working=true;$('say').value='';try{await hear(t)}finally{working=false}draw()});
 $('conf').addEventListener('input',()=>{const{c,bad}=read($('conf').value);S.conf=c;$('err').textContent=bad[0]||'';paint();draw()});
