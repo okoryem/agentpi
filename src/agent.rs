@@ -7,10 +7,14 @@ use std::sync::Arc;
 use std::thread;
 
 use crate::policy::{decide, Decision};
+use crate::wall::wrap;
 use crate::{Agent, App, Live, Question};
 
 const RULES: &str = "You are an agent inside a small operating system on a Raspberry Pi. Work only inside the current folder. \
 Use the file tools to change files, and shell commands only when needed, because each one asks the user. \
+Commands start in the project folder each time, see only that folder and system programs, and have no internet. \
+If a command truly needs the internet, start it with the word online, like: online pip download x. \
+Anything installed must go inside the project, for example in a Python venv, because the home folder is wiped after each command. \
 Finish with one or two short plain sentences saying what you made and how to use it.";
 
 /// Without this, Claude Code runs commands it thinks are harmless without asking.
@@ -88,13 +92,15 @@ fn run(app: Arc<App>, a: Agent) {
     let id = a.id.as_str();
     let project = app.projects.join(&a.project);
     let child = Command::new("systemd-run")
-        .args(["--user", "--scope", "--quiet", "--collect", "--unit", &scope(id), "--"]).arg(&app.claude)
+        .args(["--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=300", "--unit", &scope(id), "--"]).arg(&app.claude)
         .args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--permission-prompt-tool", "stdio", "--permission-mode", "default",
             // Ignore settings files, so a project can't give itself permissions.
             "--setting-sources", "", "--strict-mcp-config", "--settings", ASK_EVERYTHING,
             "--tools", "Read,Write,Edit,Glob,Grep,Bash,WebFetch,WebSearch", "--append-system-prompt", RULES])
         .current_dir(&project)
+        // Claude itself must not run git on a project, or leave commands going in the background.
+        .env("GIT_DIR", "/dev/null").env("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     let mut child = match child { Ok(c) => c, Err(e) => return finish(&app, id, "fail", format!("Claude Code didn't start: {e}")) };
     let (out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
@@ -124,10 +130,10 @@ fn run(app: Arc<App>, a: Agent) {
                 let mut d = decide(&project, &perms, r["tool_name"].as_str().unwrap_or(""), &r["input"]);
                 if a.q.is_some() && matches!(d, Decision::Ask(..)) { d = Decision::Deny("Ask one thing at a time. Try this again.".into()); }
                 match d {
-                    Decision::Allow => { drop(s); reply(&app, id, &rid, Ok(r["input"].clone())) }
+                    Decision::Allow => { drop(s); reply(&app, id, &rid, Ok(wrap(&app.program, &project, r["tool_name"].as_str().unwrap_or(""), &r["input"]))) }
                     Decision::Deny(why) => { a.steps.push(format!("Blocked: {why}")); drop(s); reply(&app, id, &rid, Err(why)) }
                     Decision::Ask(title, why, kind) => {
-                        a.q = Some(Question { title, why, kind: kind.into(), request: rid, input: r["input"].clone() });
+                        a.q = Some(Question { title, why, kind: kind.into(), request: rid, input: wrap(&app.program, &project, r["tool_name"].as_str().unwrap_or(""), &r["input"]) });
                         a.state = "need".into();
                         app.save(&s);
                     }

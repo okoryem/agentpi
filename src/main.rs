@@ -2,6 +2,7 @@
 mod agent;
 mod policy;
 mod undo;
+mod wall;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -51,7 +52,7 @@ pub struct Live { pub stdin: Option<ChildStdin>, pub pid: u32 }
 
 pub struct App {
     pub state: Mutex<State>, pub live: Mutex<HashMap<String, Live>>,
-    pub projects: PathBuf, pub data: PathBuf, pub conf: PathBuf, pub claude: PathBuf,
+    pub projects: PathBuf, pub data: PathBuf, pub conf: PathBuf, pub claude: PathBuf, pub program: PathBuf,
 }
 
 impl App {
@@ -255,6 +256,8 @@ fn serve(app: &Arc<App>, mut r: Request) {
 }
 
 fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "wall") { std::process::exit(wall::enter(&args[1..])); }
     let home = PathBuf::from(env::var("HOME").expect("HOME is not set"));
     let (projects, data, conf) = (home.join("projects"), home.join(".local/share/agentos"), home.join(".config/agentos"));
     for d in [&projects, &data.join("undo"), &conf] { fs::create_dir_all(d).expect("can't create folders"); }
@@ -262,7 +265,7 @@ fn main() {
         Ok(b) => serde_json::from_slice(&b).expect("state.json is damaged; move it away to start fresh"),
         Err(_) => State::default(),
     };
-    let app = Arc::new(App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: home.join(".local/bin/claude") });
+    let app = Arc::new(App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: home.join(".local/bin/claude"), program: env::current_exe().expect("can't find myself") });
     // Anything still running from before a crash.
     agent::kill_scope("agentos-agent-*.scope");
     for a in state.agents.iter_mut().filter(|a| a.active()) {

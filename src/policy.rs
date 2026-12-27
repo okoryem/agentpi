@@ -34,6 +34,16 @@ pub fn inside(project: &Path, path: &str) -> bool {
     }
 }
 
+/// Refuses this machine and others on the home network.
+fn public(url: &str) -> bool {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).unwrap_or("");
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("").to_lowercase();
+    let name = host.split(':').next().unwrap_or("").trim_end_matches('.');
+    let last = name.rsplit('.').next().unwrap_or("");
+    !host.contains('@') && name.contains('.') && last.len() > 1 && last.chars().all(|c| c.is_ascii_alphabetic())
+        && !["local", "localhost", "internal", "lan", "home", "arpa"].contains(&last)
+}
+
 fn by_level(level: &str, no: &str, ask: Decision) -> Decision {
     match level { "yes" => Decision::Allow, "ask" => ask, _ => Decision::Deny(no.into()) }
 }
@@ -56,8 +66,15 @@ pub fn decide(project: &Path, perms: &Perms, tool: &str, input: &Value) -> Decis
             if inside(project, if path.is_empty() { "." } else { &path }) { Decision::Allow }
             else { Decision::Deny("You may only read files inside this project.".into()) }
         }
-        "Bash" => by_level(&perms.run, "The user doesn't allow running commands.",
-            Decision::Ask("Can I run this command?".into(), text("command"), "run")),
+        "Bash" => {
+            let command = text("command");
+            let (online, line) = crate::wall::split(&command);
+            if online && !["yes", "ask"].contains(&perms.net.as_str()) { return Decision::Deny("The user doesn't allow internet access.".into()); }
+            let level = if online && perms.run == "yes" { &perms.net } else { &perms.run };
+            by_level(level, "The user doesn't allow running commands.", Decision::Ask(
+                if online { "Can I run this command with internet access?" } else { "Can I run this command?" }.into(), line.into(), "run"))
+        }
+        "WebFetch" if !public(&text("url")) => Decision::Deny("You may only open public web pages.".into()),
         "WebFetch" => by_level(&perms.net, "The user doesn't allow internet access.",
             Decision::Ask("Can I open this web page?".into(), text("url"), "net")),
         "WebSearch" => by_level(&perms.net, "The user doesn't allow internet access.",
@@ -101,6 +118,13 @@ mod tests {
     }
 
     #[test]
+    fn only_public_pages() {
+        for ok in ["https://example.com/a", "http://docs.python.org:80/3/"] { assert!(public(ok), "{ok}"); }
+        for bad in ["http://127.0.0.1:7777/", "http://localhost/", "http://agentpi.local/", "http://[::1]/", "http://2130706433/", "http://0x7f.1/",
+            "http://a.com@127.0.0.1/", "file:///etc/passwd", "http://192.168.1.1/", ""] { assert!(!public(bad), "{bad}"); }
+    }
+
+    #[test]
     fn levels_are_respected() {
         let base = project("levels");
         let p = base.join("proj");
@@ -115,7 +139,11 @@ mod tests {
         assert!(matches!(decide(&p, &perms, "Edit", &json!({})), Decision::Deny(_)));
         perms.run = "no".into();
         assert!(matches!(decide(&p, &perms, "Bash", &json!({"command": "ls"})), Decision::Deny(_)));
+        perms.run = "yes".into();
+        assert_eq!(decide(&p, &perms, "Bash", &json!({"command": "ls"})), Decision::Allow);
+        assert!(matches!(decide(&p, &perms, "Bash", &json!({"command": "online ls"})), Decision::Ask(..)));
         perms.net = "nonsense".into();
+        assert!(matches!(decide(&p, &perms, "Bash", &json!({"command": "online ls"})), Decision::Deny(_)));
         assert!(matches!(decide(&p, &perms, "WebFetch", &json!({"url": "x"})), Decision::Deny(_)));
         assert!(matches!(decide(&p, &perms, "SomethingNew", &json!({})), Decision::Deny(_)));
         fs::remove_dir_all(base).unwrap();

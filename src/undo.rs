@@ -12,14 +12,23 @@ impl Undo {
     }
 
     fn run(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
-        let mut child = Command::new("git")
-            .arg("--git-dir").arg(&self.git).arg("--work-tree").arg(&self.project)
+        // Git can be tricked into running programs by files in a project, so it stays behind the wall too.
+        let env = [("GIT_LITERAL_PATHSPECS", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1")];
+        let mut c = if cfg!(target_os = "linux") {
+            std::fs::create_dir_all(&self.git).map_err(|e| e.to_string())?;
+            let mut c = crate::wall::command(&self.project, Some(&self.git), false, &env);
+            c.arg("git");
+            c
+        } else {
+            let mut c = Command::new("git");
+            c.envs(env).current_dir(&self.project);
+            c
+        };
+        let mut child = c.arg("--git-dir").arg(&self.git).arg("--work-tree").arg(&self.project)
             .args(["-c", "user.name=agentos", "-c", "user.email=agentos@localhost", "-c", "commit.gpgsign=false",
-                "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "gc.auto=0"])
-            .args(args).current_dir(&self.project)
-            .env("GIT_LITERAL_PATHSPECS", "1").env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .spawn().map_err(|e| e.to_string())?;
+                "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "gc.auto=0"])
+            .args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn().map_err(|_| crate::wall::MISSING.to_string())?;
         let mut stdin = child.stdin.take().unwrap();
         if let Some(data) = input { stdin.write_all(data).map_err(|e| e.to_string())?; }
         drop(stdin);
@@ -28,7 +37,7 @@ impl Undo {
     }
 
     pub fn snapshot(&self, label: &str) -> Result<String, String> {
-        if !self.git.exists() { self.run(&["init", "-q"], None)?; }
+        if !self.git.join("HEAD").exists() { self.run(&["init", "-q"], None)?; }
         self.run(&["add", "-A"], None)?;
         self.run(&["commit", "-q", "--allow-empty", "-m", label], None)?;
         Ok(String::from_utf8_lossy(&self.run(&["rev-parse", "HEAD"], None)?).trim().to_string())
