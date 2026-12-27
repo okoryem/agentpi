@@ -1,0 +1,12 @@
+[Unit]
+Description=agentos speech recognition
+
+[Service]
+ExecStart=%h/.local/share/agentos/ai/whisper-server -m %h/.local/share/agentos/ai/voice.bin --host 127.0.0.1 --port 7779 -t 4 -l en -nt
+Nice=5
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

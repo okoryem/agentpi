@@ -12,6 +12,8 @@ The goal is an operating system designed for AI to control: one short list of co
 - See, undo and restore the files an agent changed
 - Say things your own way: a small built-in AI (Qwen3 0.6B) runs on the Pi and works out which command you meant
 - Start straight into the screen on a monitor, and restart or shut down by asking
+- Choose a Wi-Fi network from the screen, going back to the old one if it fails
+- Talk instead of typing, with speech recognition that runs on the Pi, and hear short replies
 - Restyle the screen by typing ("make the glass darker") or by editing `screen.conf`
 
 ## Safety
@@ -61,6 +63,8 @@ cp pi.conf.example pi.conf    # fill in your Pi's login and key
 ./open-screen.command
 ```
 
+For voice, run `./install-voice.sh`. It downloads about 100 MB and builds whisper.cpp on the Pi, which takes several minutes. Recordings go from your browser to the Pi, are never saved, and go nowhere else. What you say is only put in the type bar: you press Go, and risky actions still ask. Spoken replies use your browser's own voices.
+
 To use it on a monitor, run `./install-screen.sh` too. It asks for your Pi password, then:
 
 - installs a full-screen display program and a Chromium that can only open this screen
@@ -82,6 +86,8 @@ To keep it running when you're logged out without the monitor setup, run `loginc
 | `src/local.rs` | Asks the built-in AI which command you meant |
 | `src/wall.rs` | The wall around everything an agent runs |
 | `src/undo.rs` | Git snapshots, kept outside the project |
+| `src/voice.rs` | Speech to text |
+| `src/wifi.rs` | Finding and joining Wi-Fi networks |
 | `src/screen.html` | The whole screen |
 | `screen/` | Everything that puts the screen on a monitor |
 
@@ -91,11 +97,12 @@ Run the tests with `cargo test`. They cover path checks, permission levels, comm
 
 ## Next
 
-1. Choose Wi-Fi from the screen, a lock screen and updates
-2. First-time setup and an image you can flash
-3. Support for more AI companies, installed by asking
-4. Use it safely from a phone
-5. Voice, and training the built-in AI on these commands
+1. Sound, Bluetooth and browsing files
+2. A lock screen, backups and updates
+3. First-time setup and an image you can flash
+4. Support for more AI companies, installed by asking
+5. Use it safely from a phone
+6. Training the built-in AI on these commands
 
 ## License
 

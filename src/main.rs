@@ -3,7 +3,9 @@ mod agent;
 mod local;
 mod policy;
 mod undo;
+mod voice;
 mod wall;
+mod wifi;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -232,6 +234,15 @@ fn command(app: &Arc<App>, cmd: &str, args: &Value) -> Answer {
             if !out.status.success() { return Err("I'm not allowed to do that yet. Run install-screen.sh first.".into()); }
             say(if off { "Shutting down. Wait for the green light to stop before you unplug it." } else { "Restarting. This takes about a minute." })
         }
+        "wifi.list" => Ok(json!({"networks": wifi::list()?})),
+        "wifi.join" => {
+            // The password is passed on as typed, and never written down here.
+            let name = args["name"].as_str().unwrap_or("").to_string();
+            wifi::join(name.clone(), args["password"].as_str().unwrap_or("").to_string())?;
+            let mut s = app.lock();
+            note(&mut s, format!("wifi.join name=\"{name}\""));
+            say(format!("Connecting to {name}…"))
+        }
         "screen.set" => {
             let text = args["text"].as_str().unwrap_or("");
             if text.is_empty() || text.len() > 8000 { return Err("That screen file isn't right.".into()); }
@@ -266,7 +277,7 @@ fn serve(app: &Arc<App>, mut r: Request) {
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
                 let s = app.lock();
-                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system()}).to_string())
+                reply(200, js, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status()}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();
@@ -275,6 +286,13 @@ fn serve(app: &Arc<App>, mut r: Request) {
                     Ok(x) => reply(200, js, x.to_string()),
                     Err(e) => reply(200, js, json!({"error": e}).to_string()),
                 }
+            }
+            (Method::Post, "/api/voice") => {
+                let mut wav = vec![];
+                let read = r.as_reader().take(voice::MAX as u64 + 1).read_to_end(&mut wav);
+                let names: Vec<String> = app.lock().agents.iter().map(|a| a.name.clone()).collect();
+                let heard = read.map_err(|e| e.to_string()).and_then(|_| voice::hear(&wav, &names));
+                reply(200, js, match heard { Ok(t) => json!({"text": t}), Err(e) => json!({"error": e}) }.to_string())
             }
             _ => reply(404, js, json!({"error": "Not found."}).to_string()),
         }
@@ -301,6 +319,7 @@ fn main() {
     }
     *app.lock() = state;
     thread::spawn(local::warm_up);
+    thread::spawn(wifi::watch);
     // Only reachable from this machine. Your Mac gets in through SSH.
     let server = Arc::new(Server::http(("127.0.0.1", PORT)).expect("can't open the port"));
     println!("agentos is ready on http://127.0.0.1:{PORT}");

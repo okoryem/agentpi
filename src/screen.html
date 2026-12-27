@@ -35,6 +35,9 @@ code{overflow-wrap:anywhere}
 #say{flex:1;min-height:56px;padding:0 16px;font-size:max(1.2em,16px);background:none;border:0;outline:0}
 #say::placeholder{color:var(--dim)}
 #bar form button{border-radius:15px;min-width:64px}
+#mic{min-width:56px!important;padding:0;display:grid;place-items:center;box-shadow:0 0 0 calc(var(--loud,0)*10px) color-mix(in srgb,var(--fg) 30%,transparent)}
+#mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#mic.on{background:var(--fg);color:#1d1922}
 #heard:not(:empty){padding:12px 16px 10px;display:grid;gap:8px;border-top:1px solid var(--line);margin-top:8px}
 /* pop-up */
 #pop{position:fixed;z-index:2;left:50%;bottom:32px;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));padding:18px 20px;display:grid;gap:10px;animation:up .25s}
@@ -60,8 +63,13 @@ code{overflow-wrap:anywhere}
 .cm{display:block;padding:7px 0;border-bottom:1px solid var(--line)}
 @media(min-width:900px){.open #pop{left:calc(50% - 200px)}.open.p-left #pop{left:calc(50% + 200px)}}
 /* settings file */
-#file{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:20px;display:grid;gap:12px;overflow:auto}
-#file[hidden]{display:none}
+#file,#sheet{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:20px;display:grid;gap:12px;overflow:auto}
+#file[hidden],#sheet[hidden]{display:none}
+#sheet{align-content:start}#sm:empty{display:none}
+.net{width:100%;display:flex;justify-content:space-between;gap:16px;align-items:center;text-align:left;min-height:48px}
+.net b{font-weight:500;overflow-wrap:anywhere}.net span{white-space:nowrap}
+#wf{display:grid;gap:10px;padding:12px 0 16px}#wf input[type=password],#wf input[type=text]{font:inherit;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;min-width:0;width:100%}
+#wf label.show{display:flex;gap:8px;align-items:center}
 textarea{width:100%;height:min(330px,46vh);padding:14px;font-size:16px;line-height:1.55;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;resize:none;white-space:pre;overflow:auto}
 /* dashboard layout */
 #dash{display:none}
@@ -93,12 +101,16 @@ pre{margin:0;max-height:260px;overflow:auto;padding:12px;border-radius:12px;back
 <div id="clock" hidden></div>
 <p id="hint">Click anywhere, or just start typing</p>
 <div id="stage">
-<div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button class="pri">Go</button></form><div id="heard" aria-live="polite"></div></div>
+<div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button type="button" id="mic" data-do="mic" aria-label="Talk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="go">Go</button></form><div id="heard" aria-live="polite"></div></div>
 <main id="dash"></main>
 </div>
 <div id="pop" class="glass" aria-live="polite"></div>
 <button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg><i id="dot"></i></button>
 <aside id="panel" class="glass off" aria-label="Agents and commands"></aside>
+<div id="sheet" class="glass" role="dialog" aria-labelledby="st" hidden>
+<div class="row" style="justify-content:space-between"><h3 id="st"></h3><button data-do="closesheet" id="sx">Close</button></div>
+<p id="sm" aria-live="polite"></p><div id="sb"></div>
+</div>
 <div id="file" class="glass" role="dialog" aria-labelledby="ft" hidden>
 <div class="row" style="justify-content:space-between"><h3 id="ft">screen.conf</h3><button data-do="closefile" id="fx">Close</button></div>
 <p class="dim">This file is your whole home screen. Change a line and watch it update.</p>
@@ -136,7 +148,7 @@ function paint(){
  $('clock').hidden=c.clock!=='on';}
 /* ---- real agents, from the Pi ---- */
 const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
-let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},lost:false,diff:null};
+let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},sheet:null,mic:'',lost:false,diff:null};
 const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
 const B=(d,t,c='',w='')=>`<button id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
 const busy=a=>a.state==='run'||a.state==='need';
@@ -155,13 +167,64 @@ function draw(){
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
  $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
- const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}${B('file','Open screen.conf','','x-')}`;
+ const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
+ $('mic').className=S.mic==='on'?'on':'';$('mic').disabled=S.mic==='work';$('mic').setAttribute('aria-pressed',S.mic==='on');$('mic').setAttribute('aria-label',S.mic==='on'?'Stop listening':'Talk');
+ $('say').placeholder=S.mic==='on'?'Listening…':S.mic==='work'?'Working out what you said…':'What do you want done?';
+ drawSheet();
  if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true})}
 const tell=(cmd,text,x)=>{S.heard={cmd,text,...x}};
 const openBar=()=>{S.bar=S.used=true;draw();$('say').focus()};
+/* ---- voice ---- */
+const SPEAK={on:localStorage.speak!=='off',next:false,seen:null};
+function speak(t){if(!SPEAK.on||!t||!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+function news(){const now=new Map(S.agents.map(a=>[a.id,a.state+(a.q?a.q.title:'')])),was=SPEAK.seen;SPEAK.seen=now;if(!was)return;
+ for(const a of S.agents){if(was.get(a.id)===now.get(a.id)||!was.has(a.id))continue;if(a.state==='need'&&a.q)speak(a.name+' needs you. '+a.q.title);else if(a.state==='done')speak(a.name+' is finished.');else if(a.state==='fail')speak(a.name+' ran into a problem.')}}
+let rec=null;
+function wav(x){const b=new DataView(new ArrayBuffer(44+x.length*2)),s=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+ s(0,'RIFF');b.setUint32(4,36+x.length*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,16000,true);b.setUint32(28,32000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,x.length*2,true);
+ x.forEach((v,i)=>b.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true));return b.buffer}
+async function listen(){
+ if(rec)return rec.stop();
+ if(S.mic)return;
+ window.speechSynthesis?.cancel();S.heard=null;S.bar=S.used=true;S.mic='work';draw();
+ let stream;try{if(!navigator.mediaDevices)throw 0;stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})}
+ catch(e){S.mic='';tell('',e?.name==='NotFoundError'?'I can’t find a microphone.':'This browser isn’t letting me use the microphone. Allow it for this page, or open this screen in Safari or Chrome.');return draw()}
+ const ctx=new AudioContext(),look=ctx.createAnalyser(),m=new MediaRecorder(stream),bits=[],lv=new Float32Array(1024);ctx.resume();look.fftSize=1024;ctx.createMediaStreamSource(stream).connect(look);
+ let floor=1,spoke=0,quiet=performance.now(),drop=false;const began=quiet;
+ m.ondataavailable=e=>bits.push(e.data);
+ const timer=setInterval(()=>{look.getFloatTimeDomainData(lv);const v=Math.sqrt(lv.reduce((a,b)=>a+b*b,0)/lv.length),t=performance.now();
+  floor=Math.min(floor*1.01,Math.max(v,.0005));$('mic').style.setProperty('--loud',Math.min(1,v*12).toFixed(2));
+  if(v>Math.max(.008,floor*3)){spoke++;quiet=t}
+  if((spoke>2&&t-quiet>1500)||(spoke<=2&&t-began>7000)||t-began>28000)rec?.stop()},60);
+ rec={stop:x=>{if(!rec)return;rec=null;drop=!!x;clearInterval(timer);$('mic').style.removeProperty('--loud');S.mic=drop?'':'work';draw();m.stop()}};
+ m.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());
+  try{if(drop)return;if(spoke<=2)return tell('','I didn’t hear anything.');
+   const a=await ctx.decodeAudioData(await new Blob(bits,{type:m.mimeType}).arrayBuffer()),o=new OfflineAudioContext(1,Math.min(29.5*16000,Math.ceil(a.duration*16000)),16000),n=o.createBufferSource();n.buffer=a;n.connect(o.destination);n.start();
+   const r=await(await fetch('/api/voice',{method:'POST',headers:{'X-Agentos':'1'},body:wav((await o.startRendering()).getChannelData(0))})).json();
+   if(drop||!S.bar)return;
+   if(r.error||!r.text)tell('',r.error||'I didn’t catch that. Try again.');else{$('say').value=r.text;SPEAK.next=true;tell('','Is that right? Press Go, or fix it first.')}
+  }catch{tell('','Something went wrong with that recording. Try again.')}
+  finally{ctx.close();S.mic='';draw();if($('say').value&&S.bar)$('go').focus()}};
+ m.start();S.mic='on';draw()}
+/* ---- windows ---- */
+const SHEETS={};let sheetHTML='';
+function drawSheet(){const k=S.sheet;$('sheet').hidden=!k;if(!k){sheetHTML='';return}
+ const w=SHEETS[k.kind];$('st').textContent=w.title;const m=w.message(k);if($('sm').textContent!==m)$('sm').textContent=m;
+ const h=w.body(k);if(h!==sheetHTML){sheetHTML=h;$('sb').innerHTML=h}}
+function openSheet(kind,x={}){S.sheet={kind,...x};S.bar=S.panel=false;S.used=true;S.heard=null;draw();$('sx').focus()}
+function closeSheet(){S.sheet=null;draw();$('tab').focus()}
+SHEETS.wifi={title:'Wi-Fi',
+ message:k=>k.error||(k.asked&&S.wifi.message)||(k.nets?'':'Looking for networks…'),
+ body:k=>(k.nets||[]).map((n,i)=>`<button class="net" id="n-${i}" data-do="net ${i}" aria-expanded="${k.pick===i}"${n.ok?'':' disabled'}><b>${esc(n.name)}</b><span class="dim">${!n.ok?'Not supported':n.now?'Connected':n.saved?'Saved':n.lock?'Locked':'Open'}, ${n.signal>65?'strong':n.signal>40?'fair':'weak'}</span></button>${k.pick===i?`<form id="wf">${n.lock?`<label for="wp">${n.saved?'Password (leave empty to use the saved one)':'Password'}</label><input id="wp" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><label class="show"><input type="checkbox" id="ws"> Show password</label>`:'<p>This network has no password, so others nearby could see some of what you do.</p>'}<p class="dim">If you’re using this from another device, it will lose touch with the Pi until it joins the same network.</p><div class="row"><button class="pri" id="wc">Connect</button></div></form>`:''}`).join('')+(k.nets?`<div class="row" style="margin-top:12px">${B('scan','Look again')}</div>`:'')};
+function scan(){const k=S.sheet;k.nets=null;k.pick=null;k.error='';send('wifi.list').then(r=>{if(S.sheet!==k)return;k.nets=r.networks||[];k.error=r.error||(k.nets.length?'':'No networks found.');draw()})}
+function openWifi(){openSheet('wifi');scan();draw()}
+$('sheet').addEventListener('change',e=>{if(e.target.id==='ws')$('wp').type=e.target.checked?'text':'password'});
+$('sheet').addEventListener('submit',async e=>{e.preventDefault();const k=S.sheet,n=k.nets[k.pick],password=$('wp')?.value||'';
+ if(n.lock&&!n.saved&&!password){k.error='Type the password first.';return draw()}
+ k.error='';const r=await send('wifi.join',{name:n.name,password});if(r.error)k.error=r.error;else{k.asked=true;k.pick=null}await poll()});
 /* ---- talking to the Pi ---- */
 async function send(cmd,args={}){
  try{const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Agentos':'1'},body:JSON.stringify({cmd,args})});return await r.json()}
@@ -172,7 +235,7 @@ async function run(cmd,args={},label=cmd){
  await poll();return r}
 let confText=null,polling=null;
 function poll(){return polling??=(async()=>{
- try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;S.lost=false;
+ try{const r=await fetch('/api/state');if(!r.ok)throw 0;const s=await r.json();S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.lost=false;
   if(s.conf!==confText&&$('file').hidden&&!saving){confText=s.conf;S.conf=read(s.conf).c;paint()}}
  catch{S.lost=true}
  polling=null;draw()})()}
@@ -217,7 +280,7 @@ async function guess(t){
   case'project.list':case'system.status':return run(p.cmd,{},ai);
   case'answer':return tell('Built-in AI',p.text);
   case'model.install':return p.name==='claude'?tell(ai,'Claude is already connected. It does the work when you start an agent.'):tell(ai,'I can’t connect that AI yet. Claude is the only one that works today.');
-  case'wifi.connect':return tell(ai,'I can’t change Wi-Fi from this screen yet.');
+  case'wifi.connect':return openWifi();
   case'screen.undo':return S.past.length?offer('Put your screen back to how it was before the last change?','put it back',()=>{S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');tell('screen.set','Your screen is back to how it was.')}):no('There’s no screen change to undo.');
   case'screen.set':{const ch=lookFor(p.setting,p.value||'');return ch?offer(`Change the ${p.setting} to ${Object.values(ch)[0]}?`,'change it',()=>look(ch,'Done.')):no('I’m not sure what to change on your screen.')}}
  if(a)switch(p.cmd){
@@ -233,6 +296,8 @@ async function hear(t){
  const l=t.toLowerCase(),find=n=>S.agents.find(a=>new RegExp('\\b'+n(a).replace(/[^\w ]/g,'.')+'\\b').test(l)),a=find(a=>a.name.toLowerCase())||find(a=>a.name.toLowerCase().split(' ')[0]),need=by('need'),on=by('run','need');
  const wasLook=S.look;S.look=false;
  if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
+ if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)\b[.!?]?$|^wi-?fi$/.test(l))return openWifi();
+ if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet|mute)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
  if(restyle(l))return;
  if(/^(please )?(restart|reboot)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.restart');
  if(/^(please )?(shut ?down|power off|turn off)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.off');
@@ -252,6 +317,8 @@ const answer=async(id,reply)=>{const a=get(id);if(!a?.q)return;const r=await sen
 const ask=(cmd,id)=>{S.panel=false;S.bar=S.used=true;return run(cmd,{agent:id},cmd+' '+named(get(id)))};
 const act={
  panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
+ mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
+ wifi:openWifi,scan,closesheet:closeSheet,net:i=>{const k=S.sheet;i=+i;if(k.nets[i].now&&!S.wifi.busy){k.error='You’re already on this network.';return}k.error='';k.pick=k.pick===i?null:i;draw();$('wp')?.focus()},
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
  redo:id=>run('changes.restore',{agent:id},'changes.restore '+named(get(id))),
  diff:async id=>{if(S.diff?.id===id){S.diff=null;return}const r=await send('changes.show',{agent:id});S.diff={id,text:r.error||r.diff}},
@@ -259,12 +326,12 @@ const act={
  confirm:()=>{const{go,cmd,args,label}=S.heard.act;if(go)return go();return run(cmd,{...args,confirmed:true},label)}};
 let working=false;
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel','startit'].includes(k)&&S.bar)$('say').focus()});
-$('desk').addEventListener('click',()=>{if(S.bar||S.panel){S.bar=S.panel=false;S.heard=null;draw()}else openBar()});
-$('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;working=true;$('say').value='';try{await hear(t)}finally{working=false}draw()});
+$('desk').addEventListener('click',()=>{rec?.stop(true);if(S.bar||S.panel){S.bar=S.panel=false;S.heard=null;draw()}else openBar()});
+$('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;rec?.stop(true);working=true;const aloud=SPEAK.next;SPEAK.next=false;$('say').value='';try{await hear(t)}finally{working=false}draw();if(aloud&&S.heard)speak(S.heard.text)});
 $('conf').addEventListener('input',()=>{const{c,bad}=read($('conf').value);S.conf=c;$('err').textContent=bad[0]||'';paint();draw()});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(!$('file').hidden)closeFile();else if(S.panel)S.panel=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
- if(e.key.length!==1||e.key===' '||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key==='Escape'){rec?.stop(true);if(!$('file').hidden)closeFile();else if(S.sheet)closeSheet();else if(S.panel)S.panel=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
+ if(S.sheet||e.key.length!==1||e.key===' '||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
  S.panel=false;openBar()});
 const clock=()=>{const n=new Date();$('clock').textContent=(n.getHours()%12||12)+':'+String(n.getMinutes()).padStart(2,'0')};
 paint();clock();setInterval(clock,5000);
