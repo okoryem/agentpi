@@ -34,7 +34,7 @@ code{overflow-wrap:anywhere}
 #bar form{display:flex;gap:8px}
 #say{flex:1;min-height:56px;padding:0 16px;font-size:max(1.2em,16px);background:none;border:0;outline:0}
 #say::placeholder{color:var(--dim)}
-#bar form button{border-radius:15px;min-width:64px}
+#bar form button{border-radius:15px}
 #mic{min-width:56px!important;padding:0;display:grid;place-items:center;box-shadow:0 0 0 calc(var(--loud,0)*10px) color-mix(in srgb,var(--fg) 30%,transparent)}
 #mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 #mic.on{background:var(--fg);color:#1d1922}
@@ -48,20 +48,43 @@ code{overflow-wrap:anywhere}
 /* panel */
 #tab{position:fixed;z-index:5;top:18px;right:18px;width:48px;height:48px;padding:0;border-radius:15px;display:grid;place-items:center}
 .p-left #tab{right:auto;left:18px}
-#tab i{position:absolute;top:-3px;right:-3px;width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid #1b1421}
+#ctab{position:fixed;z-index:5;top:18px;left:18px;width:48px;height:48px;padding:0;border-radius:15px;display:grid;place-items:center}
+.p-left #ctab{left:auto;right:18px}
+#ctab i{position:absolute;top:-3px;right:-3px;width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid #1b1421}
 #panel{position:fixed;z-index:4;inset-block:0;right:0;width:min(400px,100vw);border-radius:0;border-block:0;padding:84px 24px 24px;overflow-y:auto;transition:transform .22s,visibility .22s}
 .p-left #panel{right:auto;left:0}
 #panel.off{transform:translateX(100%);visibility:hidden}
 .p-left #panel.off{transform:translateX(-100%)}
-#panel section{margin-bottom:28px}
-#panel h2{color:var(--dim);font-weight:500;margin-bottom:4px}
+#crew{position:fixed;z-index:4;inset-block:0;left:0;width:min(400px,100vw);border-radius:0;border-block:0;padding:84px 24px 24px;overflow-y:auto;transition:transform .22s,visibility .22s}
+.p-left #crew{left:auto;right:0}
+#crew.off{transform:translateX(-100%);visibility:hidden}
+.p-left #crew.off{transform:translateX(100%)}
+.box{border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:10px;margin-top:10px}
+.box .row{justify-content:space-between}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 14px;padding:0;border:0}
+.pick legend{padding:0 0 8px}
+.pick label{position:relative;border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:64px;cursor:pointer;display:grid;align-content:center}
+.pick label:hover{background:rgba(255,255,255,.1)}
+.pick input{position:absolute;opacity:0}
+.pick label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.pick label:has(:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+#cn input[type=text]{width:100%;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;margin:8px 0 12px}
+#cm:empty,#cap:empty{display:none}
+/* always-on mic */
+#ear{position:fixed;z-index:3;right:18px;bottom:18px;display:flex;gap:10px;align-items:center;border-radius:15px}
+#ear i{width:10px;height:10px;border-radius:50%;border:2px solid currentColor;box-shadow:0 0 0 calc(var(--loud,0)*9px) color-mix(in srgb,var(--acc) 45%,transparent)}
+#ear[aria-pressed=true] i{background:var(--acc);border-color:var(--acc)}
+#cap{position:fixed;z-index:3;right:18px;bottom:74px;max-width:min(340px,calc(100vw - 36px));padding:8px 14px;border-radius:14px}
+@media(max-width:800px){#pop{bottom:84px}#hint{bottom:84px}}
+#panel section,#crew section{margin-bottom:28px}
+#panel h2,#crew h2{color:var(--dim);font-weight:500;margin-bottom:4px}
 .ag{width:100%;text-align:left;border:0;border-radius:0;padding:12px 0 6px;font-weight:400;display:block}
 .ag:hover{background:none}
 .st{display:flex;gap:3px;margin-top:9px}.st i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}.st .d{background:var(--ink)}.st .n{background:var(--acc)}
 .more{padding:6px 0 12px;display:grid;gap:10px}
 .more ol{margin:0;padding-left:20px}
 .cm{display:block;padding:7px 0;border-bottom:1px solid var(--line)}
-@media(min-width:900px){.open #pop{left:calc(50% - 200px)}.open.p-left #pop{left:calc(50% + 200px)}}
+@media(min-width:900px){.open #pop,.crew.p-left #pop{left:calc(50% - 200px)}.open.p-left #pop,.crew #pop{left:calc(50% + 200px)}}
 /* settings file */
 #file,#sheet{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:20px;display:grid;gap:12px;overflow:auto}
 #file[hidden],#sheet[hidden]{display:none}
@@ -105,11 +128,16 @@ pre{margin:0;max-height:260px;overflow:auto;padding:12px;border-radius:12px;back
 <div id="clock" hidden></div>
 <p id="hint">Click anywhere, or just start typing</p>
 <div id="stage">
-<div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button type="button" id="mic" data-do="mic" aria-label="Talk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="go">Go</button></form><div id="heard" aria-live="polite"></div></div>
+<div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button type="button" id="mic" data-do="mic" aria-label="Talk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form><div id="heard" aria-live="polite"></div></div>
 <main id="dash"></main>
 </div>
 <div id="pop" class="glass" aria-live="polite"></div>
-<button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg><i id="dot"></i></button>
+<button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg></button>
+<button id="ctab" class="glass" data-do="crew" aria-controls="crew"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="7.5" r="3.2"/><path d="M2 18c.6-3.4 3-5 6-5s5.400 1.600 6 5M15 4.800a3 3 0 0 1 0 5.400M17 13.600c1.700.7 2.700 2.200 3 4.400"/></svg><i id="dot"></i></button>
+<aside id="crew" class="glass off" aria-label="Your agents"><section><h2>Working now</h2><div id="cw"></div></section><section><h2>Your agents</h2><div id="ct"></div></section>
+<form id="cn"><h2>New agent</h2><fieldset class="pick" id="cp"><legend>Which AI should it use?</legend></fieldset><label for="cname">Name</label><input type="text" id="cname" maxlength="20" placeholder="Builder, Bob…" autocomplete="off" spellcheck="false"><button class="pri">Add agent</button><p id="cm" aria-live="polite" style="margin-top:12px"></p></form></aside>
+<p id="cap" class="glass"></p>
+<button id="ear" class="glass" data-do="ear" aria-pressed="false"><i></i><span id="et">Keep mic on</span></button>
 <aside id="panel" class="glass off" aria-label="Agents and commands"></aside>
 <div id="lock" role="dialog" aria-label="Locked" hidden><form id="lf" class="glass"><div id="lt" hidden><h1>Welcome</h1><p>Who’s using this computer?</p><label for="ln">Your name</label><input id="ln" autocomplete="off" spellcheck="false" maxlength="30"></div><div id="lw"></div><div id="lq"><label for="lp" id="ll">PIN or password</label><input id="lp" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div id="lr" hidden><label for="lp2">Type it again</label><input id="lp2" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="dim">It can be any length. Leave both empty if you don’t want one, but then anyone at this computer can use it.</p></div><button class="pri" id="lg">Unlock</button><p id="lm" aria-live="polite"></p></form></div>
 <div id="sheet" class="glass" role="dialog" aria-labelledby="st" hidden>
@@ -146,14 +174,14 @@ const px=document.createElement('canvas').getContext('2d',{willReadFrequently:tr
 const light=c=>{px.fillStyle='#000';px.fillStyle=c;px.fillRect(0,0,1,1);const[r,g,b]=px.getImageData(0,0,1,1).data;return(r*299+g*587+b*114)/1000>140};
 function paint(){
  const c=S.conf,w=WALL[c.background],b=document.body,p=(k,v)=>root.style.setProperty(k,v);
- b.className=[S.panel&&'open',c.layout==='dashboard'&&'dash',!w&&'flat','b-'+c.bar,'p-'+c.panel].filter(Boolean).join(' ');
+ b.className=[S.panel&&'open',S.crew&&'crew',c.layout==='dashboard'&&'dash',!w&&'flat','b-'+c.bar,'p-'+c.panel].filter(Boolean).join(' ');
  if(w)w.slice(0,7).forEach((x,i)=>p('--w'+i,x));
  p('--flat',w?w[6]:c.background);p('--fg',w?w[7]:light(c.background)?'#1b1720':'#fff');
  p('--acc',c.accent);p('--on',light(c.accent)?'#1d1014':'#fff');p('--a',c.glass/100);p('--blur',c.blur+'px');p('--size',c.text+'px');
  $('clock').hidden=c.clock!=='on';}
 /* ---- real agents, from the Pi ---- */
 const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
-let S={conf:base(),past:[],bar:false,panel:false,used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
+let S={conf:base(),past:[],bar:false,panel:false,crew:false,team:[],ais:[],used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
 const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
 const B=(d,t,c='',w='')=>`<button type="button" id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
 const busy=a=>a.state==='run'||a.state==='need';
@@ -163,21 +191,26 @@ const ends=(a,w)=>busy(a)?B('stop '+a.id,'Stop','',w):a.files.length?a.undone?B(
 const cmdText=q=>q.kind==='write'?`<p>${esc(q.why)}</p>`:`<pre>${esc(q.why)}</pre>`;
 const ask1=(a,w)=>`<p>${esc(a.name)}</p><h3>${esc(a.q.title)}</h3>${cmdText(a.q)}<div class="row">${B('yes '+a.id,'Allow once','pri',w)}${B('no '+a.id,'Don’t allow','',w)}</div>`;
 const color=d=>d.split('\n').filter(l=>!/^(index|diff|new file|deleted file|\+\+\+ \/dev|--- \/dev|--- a)/.test(l)).map(l=>`<span class="${l[0]==='+'?'plus':l[0]==='-'?'minus':''}">${esc(l)}</span>`).join('\n');
-const row=a=>`<button class="ag" id="o-${a.id}" data-do="open ${a.id}" aria-expanded="${S.open===a.id}"><h3>${esc(a.name)}</h3><span class="dim">${esc(say1(a))}</span>${busy(a)?bar(a):''}</button>${S.open===a.id?`<div class="more">${a.result?`<p>${esc(a.result)}</p>`:''}<p class="dim">${esc(a.task)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${a.files.length?`<p>${a.files.slice(0,12).map(f=>`${esc(f[0])} <span class="dim">+${f[1]} −${f[2]}</span>`).join('<br>')}</p>`:''}<p class="dim">Files outside its project: never<br>${Object.keys(PN).map(k=>PN[k]+': '+LV[a.perm[k]]).join('<br>')}</p>${a.state==='need'?ask1(a,'p-'):''}<div class="row">${ends(a,'p-')}${a.files.length?B('diff '+a.id,S.diff?.id===a.id?'Hide changes':'See changes','','p-'):''}</div>${S.diff?.id===a.id?`<pre>${color(S.diff.text)}</pre>`:''}</div>`:''}`;
-let popped='',panelHTML='',dashHTML='';
+const row=a=>`<button class="ag" id="o-${a.id}" data-do="open ${a.id}" aria-expanded="${S.open===a.id}"><h3>${esc(a.name)}</h3><span class="dim">${a.by?esc(a.by)+': ':''}${esc(say1(a))}</span>${busy(a)?bar(a):''}</button>${S.open===a.id?`<div class="more">${a.result?`<p>${esc(a.result)}</p>`:''}<p class="dim">${esc(a.task)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${a.files.length?`<p>${a.files.slice(0,12).map(f=>`${esc(f[0])} <span class="dim">+${f[1]} −${f[2]}</span>`).join('<br>')}</p>`:''}<p class="dim">Files outside its project: never<br>${Object.keys(PN).map(k=>PN[k]+': '+LV[a.perm[k]]).join('<br>')}</p>${a.state==='need'?ask1(a,'p-'):''}<div class="row">${ends(a,'p-')}${a.files.length?B('diff '+a.id,S.diff?.id===a.id?'Hide changes':'See changes','','p-'):''}</div>${S.diff?.id===a.id?`<pre>${color(S.diff.text)}</pre>`:''}</div>`:''}`;
+let popped='',panelHTML='',dashHTML='',crewHTML='',teamHTML='',aiHTML='';
+const box=t=>{const x=S.ais.find(x=>x.id===t.ai),a=S.agents.find(a=>a.by===t.name&&busy(a));return `<div class="box"><div class="row"><h3>${esc(t.name)}</h3><span class="dim">${esc(x?.name||t.ai)}</span></div><p class="dim">${a?'Working on '+esc(a.name):x?.ready?'Free':'Waiting for '+esc(x?.name||t.ai)+' to be connected'}</p><div class="row">${x?.ready?B('task '+t.id,'Give it a task',a?'':'pri'):'<span></span>'}${B('gone '+t.id,S.sure===t.id?'Yes, remove':'Remove')}</div></div>`};
 function draw(){
  const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard';
  const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${h.task?B('startit','Start an agent instead'):''}${B('cancel','Cancel')}</div>`:h.task?`<div class="row">${B('startit','Start an agent on it','pri')}${B('cancel','Cancel')}</div>`:''}`:'';
  if($('heard').dataset.h!==hh){$('heard').dataset.h=hh;$('heard').innerHTML=hh}
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=S.locked||!S.lost&&(S.used||S.bar||need.length>0);
  const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
- $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel, '+run.length+' working');$('dot').hidden=!run.length;
- const p=`<section><h2>Working</h2>${run.map(row).join('')||'<p>Nothing right now</p>'}</section><section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('lock','Password','','x-')}${B('people','People','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
+ $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('crew').classList.toggle('off',!S.crew);document.body.classList.toggle('crew',S.crew);$('ctab').setAttribute('aria-expanded',S.crew);$('ctab').setAttribute('aria-label',(S.crew?'Close':'Open')+' your agents, '+run.length+' working');$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel');$('dot').hidden=!run.length;
+ const cw=run.map(row).join('')||'<p>Nobody right now</p>';if(cw!==crewHTML){crewHTML=cw;$('cw').innerHTML=cw}
+ const ct=S.team.map(box).join('')||'<p>None yet. Add one below, or just ask for something and an unnamed agent will do it.</p>';if(ct!==teamHTML){teamHTML=ct;$('ct').innerHTML=ct}
+ const ca=S.ais.map((x,i)=>`<label><input type="radio" name="ai" value="${x.id}"${i?'':' checked'}><b>${esc(x.name)}</b><span class="dim">${x.ready?'Ready':'Not connected yet'}</span></label>`).join('');if(ca!==aiHTML){aiHTML=ca;$('cp').innerHTML='<legend>Which AI should it use?</legend>'+ca}
+ const p=`<section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('lock','Password','','x-')}${B('people','People','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
- $('mic').className=S.mic==='on'?'on':'';$('mic').disabled=S.mic==='work';$('mic').setAttribute('aria-pressed',S.mic==='on');$('mic').setAttribute('aria-label',S.mic==='on'?'Stop listening':'Talk');
- $('say').placeholder=S.mic==='on'?'Listening…':S.mic==='work'?'Working out what you said…':'What do you want done?';
+ $('mic').hidden=EAR.keep;$('mic').style.display=EAR.keep?'none':'';$('mic').className=S.mic==='on'?'on':'';$('mic').disabled=S.mic==='work';$('mic').setAttribute('aria-pressed',S.mic==='on');$('mic').setAttribute('aria-label',S.mic==='on'?'Stop listening':'Talk');
+ $('say').placeholder=S.mic==='on'||EAR.keep&&EAR.live&&!EAR.asleep?'Listening…':S.mic==='work'?'Working out what you said…':'What do you want done?';
+$('ear').setAttribute('aria-pressed',EAR.keep);const et=EAR.keep&&EAR.asleep?'Click to wake the mic':EAR.keep?(EAR.work?'Working it out…':'Listening'):'Keep mic on';if($('et').textContent!==et)$('et').textContent=et;if($('cap').textContent!==EAR.cap)$('cap').textContent=EAR.cap;
  drawLock();
  for(const e of document.body.children)if(e.id!=='lock'&&e.tagName!=='SCRIPT')e.inert=!!S.locked;
  drawSheet();
@@ -185,43 +218,105 @@ function draw(){
 const tell=(cmd,text,x)=>{S.heard={cmd,text,...x}};
 const openBar=()=>{if(S.locked)return;S.bar=S.used=true;draw();$('say').focus()};
 /* ---- voice ---- */
-const SPEAK={on:localStorage.speak!=='off',next:false,seen:null};
-function speak(t){if(!SPEAK.on||!t||!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+const SPEAK={on:localStorage.speak!=='off',text:'',seen:null};
+function speak(t){if(!SPEAK.on||!t||!window.speechSynthesis)return;speechSynthesis.cancel();SPEAK.text=t;speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+const bits=t=>t.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+/* Is this just the computer hearing its own voice? */
+const echo=t=>{const own=new Set(bits(SPEAK.text||'')),w=bits(t);return w.length<2||w.filter(x=>own.has(x)).length/w.length>.34};
 function news(){const now=new Map(S.agents.map(a=>[a.id,a.state+(a.q?a.q.title:'')])),was=SPEAK.seen;SPEAK.seen=now;if(!was)return;
  for(const a of S.agents){if(was.get(a.id)===now.get(a.id)||!was.has(a.id))continue;if(a.state==='need'&&a.q)speak(a.name+' needs you. '+a.q.title);else if(a.state==='done')speak(a.name+' is finished.');else if(a.state==='fail')speak(a.name+' ran into a problem.')}}
-let rec=null;
 function wav(x){const b=new DataView(new ArrayBuffer(44+x.length*2)),s=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
  s(0,'RIFF');b.setUint32(4,36+x.length*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,16000,true);b.setUint32(28,32000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,x.length*2,true);
  x.forEach((v,i)=>b.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true));return b.buffer}
+/* One microphone, two ways to use it: click to say one thing, or leave it on. It acts when you pause. */
+const EAR={keep:localStorage.ear==='on',live:null,opening:false,asleep:false,once:false,work:0,cut:0,line:Promise.resolve(),cap:''},PAUSE=700;
+const talking=()=>!!window.speechSynthesis?.speaking;
+async function openEar(){
+ if(EAR.live||EAR.opening)return !!EAR.live;EAR.opening=true;let stream;
+ try{if(!navigator.mediaDevices)throw 0;stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})}
+ catch(e){EAR.keep=EAR.once=false;S.mic='';localStorage.ear='off';S.bar=S.used=true;tell('',e?.name==='NotFoundError'?'I can’t find a microphone.':'This browser isn’t letting me use the microphone. Allow it for this page, or open this screen in Safari or Chrome.');return false}
+ finally{EAR.opening=false}
+ const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(2048,1,1);
+ const L=EAR.live={ctx,stream,node,src,pre:[],buf:null,floor:1,hit:0,voiced:0,quiet:0,time:0,idle:0,deaf:0};
+ node.onaudioprocess=e=>chunk(L,new Float32Array(e.inputBuffer.getChannelData(0)));src.connect(node);node.connect(ctx.destination);
+ ctx.onstatechange=()=>{if(EAR.live===L){EAR.asleep=ctx.state==='suspended';draw()}};
+ stream.getTracks()[0].onended=()=>{if(EAR.live===L){closeEar();EAR.keep=false;localStorage.ear='off';tell('','The microphone was disconnected.');draw()}};
+ EAR.asleep=ctx.state==='suspended';ctx.resume();return true}
+function closeEar(){const L=EAR.live;EAR.live=null;EAR.once=EAR.asleep=false;if(!L)return;L.node.onaudioprocess=null;L.src.disconnect();L.node.disconnect();L.stream.getTracks().forEach(t=>t.stop());L.ctx.close();for(const i of ['mic','ear'])$(i).style.removeProperty('--loud')}
+function chunk(L,x){
+ const ms=x.length/L.ctx.sampleRate*1000,now=performance.now();
+ if(S.locked){L.pre=[];L.buf=null;L.hit=0;L.idle=0;return}
+ // While it talks it may hear itself, so what it hears then is checked against what it said.
+ if(talking())L.deaf=now+350;const self=now<L.deaf;
+ const v=Math.sqrt(x.reduce((a,b)=>a+b*b,0)/x.length);L.floor=Math.min(L.floor*1.005,Math.max(v,.0005));const loud=v>Math.max(.008,L.floor*3);
+ $(EAR.keep?'ear':'mic').style.setProperty('--loud',Math.min(1,v*12).toFixed(2));
+ if(!L.buf){L.pre.push(x);if(L.pre.length*ms>500)L.pre.shift();L.hit=loud?L.hit+1:0;L.idle+=ms;
+  if(L.hit>=2){L.buf=L.pre;L.pre=[];L.voiced=L.hit*ms;L.quiet=0;L.time=L.buf.length*ms;L.self=false}
+  else if(EAR.once&&L.idle>7000){closeEar();S.mic='';tell('','I didn’t hear anything.');draw()}
+  return}
+ L.buf.push(x);L.time+=ms;L.self||=self;if(loud){L.voiced+=ms;L.quiet=0;L.early=null}else L.quiet+=ms;
+ const key=localStorage.key,rate=L.ctx.sampleRate;if(!L.early&&L.quiet>=300&&L.voiced>170)L.early=toText(L.buf.slice(),rate);
+ if(L.quiet<PAUSE&&L.time<28000)return;
+ const said=L.early||toText(L.buf,rate),real=L.voiced>170;L.buf=L.early=null;L.hit=0;L.idle=0;if(!real)return;
+ const once=EAR.once,self2=L.self,cut=EAR.cut;if(once){closeEar();S.mic='work'}
+ EAR.work++;draw();EAR.line=EAR.line.then(()=>words(said,once,cut,key,self2)).finally(()=>{EAR.work--;draw()})}
+const hearing=()=>!!EAR.live?.buf||EAR.work>0;
+async function toText(buf,rate){
+ try{const n=buf.reduce((a,b)=>a+b.length,0),o=new OfflineAudioContext(1,Math.ceil(n/rate*16000),16000),b=o.createBuffer(1,n,rate),d=b.getChannelData(0);let at=0;for(const x of buf){d.set(x,at);at+=x.length}
+  const s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();
+  return await(await call('/api/voice',{method:'POST',body:wav((await o.startRendering()).getChannelData(0))})).json()}catch{return null}}
+async function words(said,once,cut,key,self){
+ try{const r=await said;if(!r)throw 0;
+  if(once)S.mic='';if(S.locked||key!==localStorage.key||once&&cut!==EAR.cut)return;
+  if(self&&!once){if(/never ?mind|scratch that|be quiet/i.test(r.text||''))return take('never mind','keep');if(r.error||!r.text||echo(r.text))return}
+  if(r.error||!r.text){if(once||r.error)tell('',r.error||'I didn’t catch that. Try again.');return}
+  EAR.cap='“'+r.text+'”';clearTimeout(EAR.t);EAR.t=setTimeout(()=>{EAR.cap='';draw()},6000);draw();
+  // Not awaited, so “never mind” can still get through while this one is being worked on.
+  take(r.text,once?'once':'keep')}
+ catch{if(once){S.mic='';if(!S.locked)tell('','Something went wrong with that recording. Try again.')}}}
 async function listen(){
- if(rec)return rec.stop();
- if(S.mic)return;
- window.speechSynthesis?.cancel();S.heard=null;S.bar=S.used=true;S.mic='work';draw();
- let stream;try{if(!navigator.mediaDevices)throw 0;stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})}
- catch(e){S.mic='';tell('',e?.name==='NotFoundError'?'I can’t find a microphone.':'This browser isn’t letting me use the microphone. Allow it for this page, or open this screen in Safari or Chrome.');return draw()}
- const ctx=new AudioContext(),look=ctx.createAnalyser(),m=new MediaRecorder(stream),bits=[],lv=new Float32Array(1024);ctx.resume();look.fftSize=1024;ctx.createMediaStreamSource(stream).connect(look);
- let floor=1,spoke=0,quiet=performance.now(),drop=false;const began=quiet;
- m.ondataavailable=e=>bits.push(e.data);
- const timer=setInterval(()=>{look.getFloatTimeDomainData(lv);const v=Math.sqrt(lv.reduce((a,b)=>a+b*b,0)/lv.length),t=performance.now();
-  floor=Math.min(floor*1.01,Math.max(v,.0005));$('mic').style.setProperty('--loud',Math.min(1,v*12).toFixed(2));
-  if(v>Math.max(.008,floor*3)){spoke++;quiet=t}
-  if((spoke>2&&t-quiet>1500)||(spoke<=2&&t-began>7000)||t-began>28000)rec?.stop()},60);
- rec={stop:x=>{if(!rec)return;rec=null;drop=!!x;clearInterval(timer);$('mic').style.removeProperty('--loud');S.mic=drop?'':'work';draw();m.stop()}};
- m.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());
-  try{if(drop)return;if(spoke<=2)return tell('','I didn’t hear anything.');
-   const a=await ctx.decodeAudioData(await new Blob(bits,{type:m.mimeType}).arrayBuffer()),o=new OfflineAudioContext(1,Math.min(29.5*16000,Math.ceil(a.duration*16000)),16000),n=o.createBufferSource();n.buffer=a;n.connect(o.destination);n.start();
-   const r=await(await call('/api/voice',{method:'POST',body:wav((await o.startRendering()).getChannelData(0))})).json();
-   if(drop||!S.bar)return;
-   if(r.error||!r.text)tell('',r.error||'I didn’t catch that. Try again.');else{$('say').value=r.text;SPEAK.next=true;tell('','Is that right? Press Go, or fix it first.')}
-  }catch{tell('','Something went wrong with that recording. Try again.')}
-  finally{ctx.close();S.mic='';draw();if($('say').value&&S.bar)$('go').focus()}};
- m.start();S.mic='on';draw()}
+ if(EAR.once){hush();return}if(S.mic)return;
+ window.speechSynthesis?.cancel();S.heard=null;S.bar=S.used=true;S.mic='work';draw();if(await openEar()){if(EAR.keep){S.mic='';return}EAR.once=true;S.mic='on'}else S.mic='';draw()}
+/* Gives up on a one-time recording. An always-on mic carries on. */
+function hush(){EAR.cut++;if(!EAR.keep)closeEar();S.mic=''}
+async function earSet(on){
+ if(on&&EAR.keep&&EAR.asleep){EAR.live?.ctx.resume();return}
+ EAR.keep=on;EAR.once=false;S.mic='';EAR.cap='';localStorage.ear=on?'on':'off';if(!on)return closeEar();
+ S.used=true;if(await openEar())tell('','I’m listening. Just talk, and I’ll start when you pause.')}
+addEventListener('pointerdown',()=>{if(EAR.live?.ctx.state==='suspended')EAR.live.ctx.resume()},true);
+/* ---- doing what was said, and taking it back ---- */
+let turn=0,spoken='',PEND=null,LAST=null,hide=0;
+const last=undo=>{LAST={t:Date.now(),undo}};
+const NEVER=/^((oh|hey|wait|no|actually|um|uh|ok|okay|sorry)[,.! ]+)*(never ?mind( that| it)?|forget (it|that)|scratch that|cancel( that| it)?|stop( that| it)?|don.?t do (that|it))\b[,.! ]*/i;
+const FILL=/^((oh|hey|hi|ok|okay|so|um|uh|please|computer|agent ?pi|can you|could you|would you|will you)[,.! ]+)+/i;
+function never(){turn++;
+ if(PEND||S.heard?.act||S.heard?.task||S.thinking){PEND=null;S.thinking=false;return tell('','Okay, I won’t.')}
+ if(LAST&&Date.now()-LAST.t<30000){const u=LAST.undo;LAST=null;return u()}
+ S.heard=null;tell('','Okay.')}
+async function take(t,how=''){
+ if(S.locked)return;t=t.trim();const was=turn,m=t.match(NEVER),bare=m&&/^(oh|no|wait|hey|ok|okay|actually|um|uh|sorry|stop|cancel)*[,.! ]*(stop|cancel)[,.! ]*$/i.test(m[0]),live=PEND||S.heard?.act||S.heard?.task||S.thinking||LAST&&Date.now()-LAST.t<30000;
+ spoken=how;
+ // “Stop” and “cancel” can also mean an agent, so they only count here when there is something to take back.
+ if(m&&(!bare||live&&t.length===m[0].length)){window.speechSynthesis?.cancel();await never();t=t.slice(m[0].length).trim()}
+ else{turn++;window.speechSynthesis?.cancel()}
+ const mine=turn;
+ if(t){t=t.replace(FILL,'')||t;await hear(t.trim())}
+ if(mine!==turn)return;
+ if(how){touched=Date.now();S.used=true;const h=S.heard;if(h&&!S.sheet&&!S.panel&&!S.crew){S.bar=true;clearTimeout(hide);if(!h.act&&!h.task)hide=setTimeout(()=>{if(S.heard===h&&!$('say').value){S.heard=null;S.bar=false;draw()}},7000)}if(h&&!h.hushed)speak(h.text)}
+ draw()}
+/* Something you said starts after a moment, so there is time to say “never mind”. Typed requests start at once. */
+function begin(args,label){
+ const go=async()=>{PEND=null;const r=await run('agent.start',args,label);if(r.agent)last(()=>run('agent.stop',{agent:r.agent,confirmed:true},'agent.stop'));return r};
+ if(!spoken)return go();
+ const p=PEND={left:2500},who=S.team.find(x=>x.id===args.helper)?.name||'An agent';
+ tell(label,`${who} is starting on “${args.task}”. Say “never mind” to stop.`,{verb:'start now',act:{go},easy:true,hushed:true});
+ const tick=setInterval(()=>{if(PEND!==p)return clearInterval(tick);if(S.locked){PEND=null;return}if(hearing()||talking())return;if((p.left-=100)<=0){clearInterval(tick);go().then(()=>draw())}},100)}
 /* ---- windows ---- */
 const SHEETS={};let sheetHTML='';
 function drawSheet(){const k=S.sheet;$('sheet').hidden=!k;if(!k){sheetHTML='';return}
  const w=SHEETS[k.kind];$('st').textContent=w.title;const m=w.message(k);if($('sm').textContent!==m)$('sm').textContent=m;
  const h=w.body(k);if(h!==sheetHTML){sheetHTML=h;$('sb').innerHTML=h}}
-function openSheet(kind,x={}){if(S.locked)return;S.sheet={kind,...x};S.bar=S.panel=false;S.used=true;S.heard=null;draw();$('sx').focus()}
+function openSheet(kind,x={}){if(S.locked)return;S.sheet={kind,...x};S.bar=S.panel=S.crew=false;last(()=>{if(S.sheet?.kind===kind){closeSheet();S.heard=null}else tell('','Okay.')});S.used=true;S.heard=null;draw();$('sx').focus()}
 function closeSheet(){S.sheet=null;draw();$('tab').focus()}
 SHEETS.wifi={title:'Wi-Fi',
  message:k=>k.error||(k.asked&&S.wifi.message)||(k.nets?'':'Looking for networks…'),
@@ -289,9 +384,9 @@ $('lf').addEventListener('submit',async e=>{e.preventDefault();if($('lg').disabl
 /* ---- talking to the Pi ---- */
 let touched=Date.now();for(const e of ['pointerdown','keydown','wheel','touchstart'])addEventListener(e,()=>{touched=Date.now()},{capture:true,passive:true});
 const head=x=>({'X-Agentos':'1','X-Key':localStorage.key||'','X-Active':Date.now()-touched<6000?'1':'0',...x});
-function shut(b){const how=b.setup?'setup':'lock',P=b.people||[],same=JSON.stringify(P)===JSON.stringify(S.people);S.people=P;if(S.locked===how){if(!same)drawLock();return}who=null;confText=null;
+function shut(b){PEND=LAST=null;turn++;EAR.cap='';$('cm').textContent=$('cname').value='';const how=b.setup?'setup':'lock',P=b.people||[],same=JSON.stringify(P)===JSON.stringify(S.people);S.people=P;if(S.locked===how){if(!same)drawLock();return}who=null;confText=null;
  // Someone alone here without a password goes straight in.
- const free=!b.setup&&P.length===1&&!P[0].locked;Object.assign(S,{locked:how,agents:[],log:[],sheet:null,panel:false,bar:false,heard:null,diff:null,open:null,past:[]});rec?.stop(true);window.speechSynthesis?.cancel();SPEAK.seen=null;$('say').value='';$('file').hidden=true;$('conf').value='';draw();if(free)$('lf').requestSubmit();else $(how==='setup'?'ln':'lp').focus()}
+ const free=!b.setup&&P.length===1&&!P[0].locked;Object.assign(S,{locked:how,agents:[],log:[],sheet:null,panel:false,crew:false,team:[],thinking:false,bar:false,heard:null,diff:null,open:null,past:[]});hush();window.speechSynthesis?.cancel();SPEAK.seen=null;$('say').value='';$('file').hidden=true;$('conf').value='';draw();if(free)$('lf').requestSubmit();else $(how==='setup'?'ln':'lp').focus()}
 async function call(u,o={}){const k=localStorage.key,r=await fetch(u,{...o,headers:head(o.headers)});
  // An answer meant for whoever was here before is thrown away.
  if(k!==localStorage.key)throw 0;if(r.status===401){const b=await r.json();if(!rekey&&k===localStorage.key)shut(b);throw 0}return r}
@@ -304,14 +399,15 @@ async function run(cmd,args={},label=cmd){
  await poll();return r}
 let confText=null,polling=null;
 function poll(){return polling??=(async()=>{
- try{const r=await call('/api/state');if(!r.ok)throw 0;const k=localStorage.key,s=await r.json();if(k!==localStorage.key)throw 0;S.locked=false;S.lock=s.lock;S.agents=s.agents;S.log=s.log;S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
+ try{const r=await call('/api/state');if(!r.ok)throw 0;const k=localStorage.key,s=await r.json();if(k!==localStorage.key)throw 0;S.locked=false;S.lock=s.lock;S.agents=s.agents;S.log=s.log;S.team=s.team||[];S.ais=s.ais||[];S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
   if(s.conf!==confText&&$('file').hidden&&!saving){confText=localStorage.look=s.conf;S.conf=read(s.conf).c;paint()}}
  catch{S.lost=!S.locked}
  polling=null;draw()})()}
 let saving=0;
 async function save(what){saving++;confText=write(S.conf);const r=await send('screen.set',{text:confText,what});saving--;if(r.error)tell('',r.error);poll()}
 /* ---- changing the look ---- */
-function look(ch,text){S.past.push({...S.conf});S.conf={...S.conf,...ch};S.look=true;paint();save(Object.entries(ch).map(([k,v])=>k+'='+v).join(' '));tell('screen.set '+Object.entries(ch).map(([k,v])=>k+'='+v).join(' '),text+' Say “undo” to go back.')}
+const unlook=()=>{S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');tell('screen.set','Your screen is back to how it was.')};
+function look(ch,text){S.past.push({...S.conf});last(()=>S.past.length?unlook():tell('','Okay.'));S.conf={...S.conf,...ch};S.look=true;paint();save(Object.entries(ch).map(([k,v])=>k+'='+v).join(' '));tell('screen.set '+Object.entries(ch).map(([k,v])=>k+'='+v).join(' '),text+' Say “undo” to go back.')}
 function restyle(l){
  const c=S.conf,v=/^(please )?(make|change|set|switch|use|turn|move|put|show|hide|add|remove|go|give|i want)\b/.test(l),last=l.replace(/[.!?]+$/,'').split(/\s+/).pop();
  if(/^(open|show|edit)\b.*(settings|config|conf|text) ?file|screen\.conf/.test(l)){tell('screen.open','This is the file behind your screen.');openFile();return 1}
@@ -340,11 +436,13 @@ function lookFor(k,v){
  if(k==='bar'&&v==='middle')v='center';
  const ok=Object.hasOwn(KEYS,k)?KEYS[k][1](String(v)):null;return ok===null?null:{[k]:ok}}
 async function guess(t){
- tell('','Thinking…');draw();
- const r=await send('request.understand',{text:t}),p=r.pick||{cmd:'unclear'},a=S.agents.find(a=>a.name===p.agent),ai='Built-in AI: '+p.cmd;
- const offer=(text,verb,go)=>tell(ai,text,{verb,task:p.cmd==='agent.start'?'':t,act:{go}}),no=text=>tell(ai,text,{task:t});
+ const my=turn,loose=spoken==='keep';if(!loose)tell('','Thinking…');S.thinking=true;draw();
+ const r=await send('request.understand',{text:t});if(my!==turn)return;S.thinking=false;const p=r.pick||{cmd:'unclear'},a=S.agents.find(a=>a.name===p.agent),ai='Built-in AI: '+p.cmd;
+ const offer=(text,verb,go)=>tell(ai,text,{verb,task:p.cmd==='agent.start'?'':t,act:{go},easy:/^(agent.start|screen|changes.restore)/.test(p.cmd)}),no=text=>tell(ai,text,{task:t});
+ // With the mic left on, talk that isn’t a request is ignored.
+ if(loose&&(p.cmd==='answer'||p.cmd==='unclear')){S.heard=null;return}
  switch(p.cmd){
-  case'agent.start':return offer(`Start an agent on “${t}”?`,'start it',()=>run('agent.start',{task:t}));
+  case'agent.start':return offer(`Start an agent on “${t}”?`,'start it',()=>{spoken='';return begin({task:t},'agent.start')});
   case'agent.list':return listing();
   case'project.list':case'system.status':return run(p.cmd,{},ai);
   case'answer':return tell('Built-in AI',p.text);
@@ -354,17 +452,24 @@ async function guess(t){
   case'screen.set':{const ch=lookFor(p.setting,p.value||'');return ch?offer(`Change the ${p.setting} to ${Object.values(ch)[0]}?`,'change it',()=>look(ch,'Done.')):no('I’m not sure what to change on your screen.')}}
  if(a)switch(p.cmd){
   case'agent.stop':return busy(a)?offer(`Stop ${a.name}? Its work so far is kept.`,'stop it',()=>run('agent.stop',{agent:a.id,confirmed:true},'agent.stop '+named(a))):no(`${a.name} isn’t working right now.`);
-  case'changes.show':S.panel=true;S.open=a.id;S.bar=false;S.heard=null;S.diff=null;return a.files.length?act.diff(a.id):0;
+  case'changes.show':showAgent(a);S.heard=null;S.diff=null;return a.files.length?act.diff(a.id):0;
   case'changes.undo':return a.files.length&&!a.undone?offer(`Undo ${a.name}? ${nf(a.files.length)} will go back to how they were.`,'undo it',()=>run('changes.undo',{agent:a.id,confirmed:true},'changes.undo '+named(a))):no(`${a.name} has nothing to undo.`);
   case'changes.restore':return a.undone?offer(`Put back the changes ${a.name} made?`,'put them back',()=>run('changes.restore',{agent:a.id},'changes.restore '+named(a))):no(`${a.name} has no undone changes.`);
   case'permission.set':{const k={files:'write',commands:'run',internet:'net'}[p.area];return offer(`${a.name}, ${PN[k].toLowerCase()}: ${LV[p.level]}. Is that right?`,'set it',()=>run('permission.set',{agent:a.id,area:k,level:p.level},'permission.set '+named(a)))}}
  return tell('',r.error?r.error+' I can still start an agent on that.':'I’m not sure what you mean. Try other words, or start an agent on it.',{task:t})}
 /* ---- understanding a request ---- */
+const showAgent=a=>{S.crew=busy(a);S.panel=!S.crew;S.open=a.id;S.bar=false;last(()=>{S.panel=S.crew=false;S.heard=null})};
 const named=a=>`agent="${a.name}"`;
 async function hear(t){if(S.locked)return;
- const l=t.toLowerCase(),find=n=>S.agents.find(a=>new RegExp('\\b'+n(a).replace(/[^\w ]/g,'.')+'\\b').test(l)),a=find(a=>a.name.toLowerCase())||find(a=>a.name.toLowerCase().split(' ')[0]),need=by('need'),on=by('run','need');
+ const l=t.toLowerCase(),find=n=>S.agents.find(a=>new RegExp('\\b'+n(a).replace(/[^\w ]/g,'.')+'\\b').test(l)),helper=S.team.find(x=>new RegExp('\\b'+x.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'.')+'\\b','u').test(l)),a=find(a=>a.name.toLowerCase())||helper&&(S.agents.find(a=>a.by===helper.name&&busy(a))||S.agents.find(a=>a.by===helper.name))||find(a=>a.name.toLowerCase().split(' ')[0]),need=by('need'),on=by('run','need');
  const wasLook=S.look;S.look=false;
- if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length){S.conf=S.past.pop();S.look=S.past.length>0;paint();save('undo');return tell('screen.set','Your screen is back to how it was.')}
+ if(/^(yes|yeah|yep|sure|do it|go ahead|start( it)?( now)?)[.! ]*$/.test(l)&&S.heard?.act&&S.heard.easy){const{go}=S.heard.act;spoken='';return go()}
+ if(/^(turn|switch|keep|leave|make)? ?(the |my )?(mic|microphone)( always)? on$|^(keep|start|always) listening$|^(turn|switch) on (the |my )?(mic|microphone)$/.test(l.replace(/[.!]+$/,'')))return earSet(true);
+ if(/^(turn|switch) (off )?(the |my )?(mic|microphone)( off)?$|^stop listening$/.test(l.replace(/[.!]+$/,''))){await earSet(false);return tell('','The mic is off.')}
+ if(/^(open|show|see|list)( me)?( all)?( the| my)? (agents|team|crew)[.!?]*$|^(my )?agents[.!?]*$|^(add|make|create|new) (a |an |another )?(new )?agent[.!?]*$/.test(l)){S.crew=true;S.panel=S.bar=false;S.heard=null;last(()=>{S.crew=false;S.heard=null});return}
+ {const m=t.match(/^(?:add|make|create|set up) (?:me )?(?:a |an |another )?(?:new )?(?:(claude|open ?ai|google|grok) )?agent (?:called|named) ([\p{L}\p{N}' -]{1,20}?)(?: (?:using|with|on|that uses) (claude|open ?ai|google|grok))?[.!?]*$/iu);
+  if(m){const r=await run('team.add',{name:m[2],ai:(m[1]||m[3]||'claude').toLowerCase().replace(' ','')});if(!r.error)last(()=>{const x=S.team.find(x=>x.name.toLowerCase()===m[2].toLowerCase());return x?run('team.remove',{agent:x.id}):tell('','Okay.')});return}}
+ if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length)return unlook();
  if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)\b[.!?]?$|^wi-?fi$/.test(l))return openWifi();
  if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
  if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)\b[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?[.!?]?$/.test(l))return openBt();
@@ -381,7 +486,7 @@ async function hear(t){if(S.locked)return;
   else if(/^mute( (it|the sound|the volume|the pi|everything))?$|^turn (the )?(sound|volume|audio) off$/.test(v))c='mute';
   else if(/^(turn|bring) (it|that|the (volume|sound)|the music) up( a (bit|little))?$|^turn up( the (volume|sound|music))?$|^(volume up|louder|make it louder)$|\b(it.?s|that.?s) too (quiet|low)\b/.test(v))c='up';
   else if(/^(turn|bring) (it|that|the (volume|sound)|the music) down( a (bit|little))?$|^turn down( the (volume|sound|music))?$|^(volume down|quieter|softer|make it quieter)$|\b(it.?s|that.?s) too loud\b/.test(v))c='down';
-  if(c)return run('sound.set',{change:c})}
+  if(c){const back={up:'down',down:'up',mute:'unmute',unmute:'mute'}[c];if(back)last(()=>run('sound.set',{change:back}));else LAST=null;return run('sound.set',{change:c})}}
  if(restyle(l))return;
  if(/^(please )?(restart|reboot)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.restart');
  if(/^(please )?(shut ?down|power off|turn off)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.off');
@@ -392,15 +497,21 @@ async function hear(t){if(S.locked)return;
  if(/^(how (hot|much)|is the pi)|temperature|memory left/.test(l))return run('system.status');
  if(/^(list|show|what are)\b.*\bprojects\b/.test(l))return run('project.list');
  if(/^(what|who|does|is|anything)\b.*(running|happening|working|need|going)/.test(l))return listing();
- if(/^(open|show)\b/.test(l)&&a){S.panel=true;S.open=a.id;S.bar=false;return}
+ if(/^(open|show)\b/.test(l)&&a)return showAgent(a);
+ if(helper){const n=helper.name.replace(/[^\p{L}\p{N} ]/gu,'.'),m=t.match(new RegExp('^(?:(?:ask|tell|have|get|let) '+n+'(?: to)?|'+n+'(?=[,.:!]| please| can you| could you| build| make| write| create| fix| research| add| start))[ ,.:!]+(.+)','iu'));
+  if(m&&m[1].split(' ').length>1){const x=S.ais.find(x=>x.id===helper.ai);if(x&&!x.ready)return tell('',`${helper.name} uses ${x.name}, which isn’t connected yet. Only Claude works today.`);
+   const task=m[1].replace(/^(please|to|can you|could you) /i,'');return begin({task,helper:helper.id},`agent.start agent="${helper.name}"`)}}
  let task=t.replace(/^(please )?(start|run) an agent (that|to|on|for) /i,''),same;
  for(const x of S.agents){const m=t.match(new RegExp('^(in|on|for) (the |my )?'+x.name.replace(/[^\w ]/g,'.')+'[,: ]+(.+)','i'));if(m){same=x;task=m[3];break}}
  if(!same&&task===t&&!/^((please|can you|could you|i want you to) )*(build|write|create|code|fix|research|make (me )?an?)\b/.test(l))return guess(t);
- return run('agent.start',same?{task,agent:same.id}:{task},'agent.start'+(same?` project="${same.name}"`:''))}
+ return begin(same?{task,agent:same.id}:{task},'agent.start'+(same?` project="${same.name}"`:''))}
 const answer=async(id,reply)=>{const a=get(id);if(!a?.q)return;const r=await send('agent.answer',{agent:id,reply,title:a.q.title,why:a.q.why});if(r.error)tell('',r.error);else if(!S.bar)S.heard=null;else tell('agent.answer '+named(a),r.text);await poll()};
-const ask=(cmd,id)=>{S.panel=false;S.bar=S.used=true;return run(cmd,{agent:id},cmd+' '+named(get(id)))};
+const ask=(cmd,id)=>{S.panel=S.crew=false;S.bar=S.used=true;return run(cmd,{agent:id},cmd+' '+named(get(id)))};
 const act={
- panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
+ panel:()=>{S.panel=!S.panel;if(S.panel)S.bar=S.crew=false},open:id=>{S.open=S.open===id?null:id;S.diff=null},file:openFile,closefile:closeFile,
+ crew:()=>{S.crew=!S.crew;S.sure=null;if(S.crew)S.bar=S.panel=false},ear:()=>earSet(!EAR.keep||EAR.asleep),
+ task:id=>{const x=S.team.find(x=>x.id===id);S.crew=false;S.heard=null;openBar();$('say').value='Ask '+x.name+' to ';setTimeout(()=>{const e=$('say');e.focus();e.setSelectionRange(e.value.length,e.value.length)})},
+ gone:async id=>{if(S.sure!==id){S.sure=id;return}S.sure=null;const r=await send('team.remove',{agent:id});$('cm').textContent=r.error||r.text;await poll()},
  mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
  sound:c=>c?soundDo('sound.set',{change:c}):openSound(),chime:()=>soundDo('sound.test'),speaker:i=>soundDo('sound.output',{id:S.sheet.s.outputs[+i].id}),
  ...fileAct,lock:()=>openSheet('lock'),locknow:lockNow,people:()=>openSheet('people'),pgone:async id=>{const k=S.sheet;if(k.sure!==id){k.sure=id;k.note='Remove '+S.lock.people.find(p=>p.id===id)?.name+'? They won’t be able to sign in. Their files are put aside, not deleted.';return}k.sure=null;return lockDo('user.remove',{id,confirmed:true})},lockoff:()=>{const now=$('l0').value;if(!now){S.sheet.note='Type your current PIN or password first.';$('l0').focus();return}return lockDo('lock.off',{now})},files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
@@ -409,21 +520,23 @@ const act={
  yes:id=>answer(id,'yes'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),
  redo:id=>run('changes.restore',{agent:id},'changes.restore '+named(get(id))),
  diff:async id=>{if(S.diff?.id===id){S.diff=null;return}const r=await send('changes.show',{agent:id});S.diff={id,text:r.error||r.diff}},
- cancel:()=>{S.heard=null},startit:()=>run('agent.start',{task:S.heard.task}),
+ cancel:()=>{PEND=null;S.heard=null},startit:()=>{spoken='';return begin({task:S.heard.task},'agent.start')},
  confirm:()=>{const{go,cmd,args,label}=S.heard.act;if(go)return go();return run(cmd,{...args,confirmed:true},label)}};
 let working=false;
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel','startit'].includes(k)&&S.bar)$('say').focus()});
-$('desk').addEventListener('click',()=>{rec?.stop(true);if(S.bar||S.panel){S.bar=S.panel=false;S.heard=null;draw()}else openBar()});
-$('form').addEventListener('submit',async e=>{e.preventDefault();const t=$('say').value.trim();if(!t||working)return;rec?.stop(true);working=true;const aloud=SPEAK.next;SPEAK.next=false;$('say').value='';try{await hear(t)}finally{working=false}draw();if(aloud&&S.heard)speak(S.heard.text)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||working)return;working=true;const[k,...x]=b.dataset.do.split(' ');try{await act[k](...x)}finally{working=false}draw();if(['stop','undo','confirm','cancel','startit'].includes(k)&&S.bar&&!EAR.keep)$('say').focus()});
+$('desk').addEventListener('click',()=>{hush();PEND=null;if(S.bar||S.panel||S.crew){S.bar=S.panel=S.crew=false;S.heard=null;draw()}else openBar()});
+$('form').addEventListener('submit',e=>{e.preventDefault();const t=$('say').value.trim();if(!t)return;hush();$('say').value='';take(t)});
+$('cn').addEventListener('submit',async e=>{e.preventDefault();const name=$('cname').value.trim();if(!name){$('cm').textContent='Give it a name first.';$('cname').focus();return}
+ const r=await send('team.add',{name,ai:new FormData(e.target).get('ai')});$('cm').textContent=r.error||r.text;if(!r.error)$('cname').value='';await poll()});
 $('conf').addEventListener('input',()=>{const{c,bad}=read($('conf').value);S.conf=c;$('err').textContent=bad[0]||'';paint();draw()});
 document.addEventListener('keydown',e=>{
  if(S.locked)return;
- if(e.key==='Escape'){rec?.stop(true);if(!$('file').hidden)closeFile();else if(S.sheet)closeSheet();else if(S.panel)S.panel=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
+ if(e.key==='Escape'){hush();PEND=null;if(!$('file').hidden)closeFile();else if(S.sheet)closeSheet();else if(S.panel||S.crew)S.panel=S.crew=false;else{S.bar=false;S.heard=null;if(S.conf.layout==='bare')$('desk').focus({focusVisible:false})}return draw()}
  if(S.sheet||e.key.length!==1||e.key===' '||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
- S.panel=false;openBar()});
+ S.panel=S.crew=false;openBar()});
 const clock=()=>{const n=new Date();$('clock').textContent=(n.getHours()%12||12)+':'+String(n.getMinutes()).padStart(2,'0')};
 if(localStorage.look)S.conf=read(localStorage.look).c;
-paint();clock();setInterval(clock,5000);
+paint();clock();setInterval(clock,5000);if(EAR.keep)openEar().then(draw);
 (async function loop(){await poll();setTimeout(loop,document.hidden?4000:1000)})();
 }
 </script>

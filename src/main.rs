@@ -46,11 +46,20 @@ pub struct Agent {
     pub write_ok: bool,
     pub before: String, pub after: String, pub undone: bool,
     pub files: Vec<(String, u32, u32)>,
+    /// The named helper doing this, if one was chosen.
+    #[serde(default)] pub by: String,
 }
+
+/// A name someone gave an AI, like "Bob".
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Helper { pub id: String, pub name: String, pub ai: String }
+/// The AIs a helper can use, and whether each one works yet.
+const AIS: [(&str, &str, bool); 4] = [("claude", "Claude", true), ("openai", "OpenAI", false), ("google", "Google", false), ("grok", "Grok", false)];
+
 impl Agent { pub fn active(&self) -> bool { self.state == "run" || self.state == "need" } }
 
 #[derive(Default, Serialize, Deserialize)]
-pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String> }
+pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String>, #[serde(default)] pub team: Vec<Helper> }
 impl State {
     pub fn get(&mut self, id: &str) -> Option<&mut Agent> { self.agents.iter_mut().find(|a| a.id == id) }
 }
@@ -162,6 +171,15 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             let _one = house.starting.lock().unwrap_or_else(|e| e.into_inner());
             let busy = house.busy();
             let mut s = app.lock();
+            let by = match arg("helper") {
+                h if h.is_empty() => String::new(),
+                h => {
+                    let t = s.team.iter().find(|t| t.id == h).ok_or("I can't find that agent.")?;
+                    let ai = AIS.iter().find(|a| a.0 == t.ai).ok_or("I don't know that AI.")?;
+                    if !ai.2 { return Err(format!("{} uses {}, which isn't connected yet. Only Claude works today.", t.name, ai.1)); }
+                    t.name.clone()
+                }
+            };
             if busy >= MAX_WORKING {
                 return Err(format!("{MAX_WORKING} agents are already working on this computer. Stop one, or wait for one to finish."));
             }
@@ -182,12 +200,37 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             let before = app.undo(&project).snapshot("before")?;
             s.next += 1;
             let a = Agent { id: format!("a{}", s.next), name: name.clone(), project, task, state: "run".into(), steps: vec!["Read your request".into()],
-                result: String::new(), q: None, perm: Perms::default(), write_ok: false, before, after: String::new(), undone: false, files: vec![] };
+                result: String::new(), q: None, perm: Perms::default(), write_ok: false, before, after: String::new(), undone: false, files: vec![], by: by.clone() };
+            let new = a.id.clone();
             s.agents.insert(0, a.clone());
             note(&mut s, format!("agent.start project=\"{name}\""));
             drop(s);
             agent::start(app.clone(), a);
-            say(format!("Started {name}. It will pop up when it needs you."))
+            Ok(json!({"text": if by.is_empty() { format!("Started {name}. It will pop up when it needs you.") } else { format!("{by} is working on {name}, and will ask if anything comes up.") }, "agent": new}))
+        }
+        "team.add" => {
+            let (name, ai) = (arg("name").split_whitespace().collect::<Vec<_>>().join(" "), arg("ai"));
+            if name.is_empty() || name.chars().count() > 20 || !name.chars().all(|c| c.is_alphanumeric() || " -'".contains(c)) || !name.chars().any(|c| c.is_alphanumeric()) {
+                return Err("Use a name of up to 20 letters and numbers.".into());
+            }
+            let ai = AIS.iter().find(|a| a.0 == ai).ok_or("Choose which AI it should use.")?;
+            let mut s = app.lock();
+            if s.team.len() >= 12 { return Err("That's the most agents you can name. Remove one first.".into()); }
+            if s.team.iter().any(|t| t.name.to_lowercase() == name.to_lowercase()) { return Err(format!("You already have an agent called {name}.")); }
+            s.next += 1;
+            let id = format!("h{}", s.next);
+            s.team.push(Helper { id, name: name.clone(), ai: ai.0.into() });
+            note(&mut s, format!("team.add name=\"{name}\" ai={}", ai.0));
+            say(if ai.2 { format!("{name} is ready.") } else { format!("Added {name}. {} isn't connected yet, so {name} can't work until it is.", ai.1) })
+        }
+        "team.remove" => {
+            let mut s = app.lock();
+            let i = s.team.iter().position(|t| t.id == id).ok_or("I can't find that agent.")?;
+            let name = s.team[i].name.clone();
+            if s.agents.iter().any(|a| a.active() && a.by == name) { return Err(format!("{name} is working. Stop it first.")); }
+            s.team.remove(i);
+            note(&mut s, format!("team.remove name=\"{name}\""));
+            say(format!("Removed {name}. Its projects are still here."))
         }
         "agent.answer" => {
             let yes = match arg("reply").as_str() { "yes" => true, "no" => false, _ => return Err("Answer yes or no.".into()) };
@@ -448,7 +491,7 @@ fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
                 let s = app.lock();
-                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
+                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "team": s.team, "ais": AIS.iter().map(|a| json!({"id": a.0, "name": a.1, "ready": a.2})).collect::<Vec<_>>(), "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();
@@ -466,7 +509,7 @@ fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request
             (Method::Post, "/api/voice") => {
                 let mut wav = vec![];
                 let read = r.as_reader().take(voice::MAX as u64 + 1).read_to_end(&mut wav);
-                let names: Vec<String> = app.lock().agents.iter().map(|a| a.name.clone()).collect();
+                let names: Vec<String> = { let s = app.lock(); s.team.iter().map(|t| t.name.clone()).chain(s.agents.iter().map(|a| a.name.clone())).collect() };
                 let heard = read.map_err(|e| e.to_string()).and_then(|_| voice::hear(&wav, &names));
                 (200, match heard { Ok(t) => json!({"text": t}), Err(e) => json!({"error": e}) }.to_string())
             }
