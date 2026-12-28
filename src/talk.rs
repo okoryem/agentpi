@@ -22,7 +22,7 @@ Commands:
 {"cmd":"changes.show","agent":"name"} - open what an agent did and changed
 {"cmd":"changes.undo","agent":"name"} and {"cmd":"changes.restore","agent":"name"}
 {"cmd":"team.add","name":"Bob"} - make a named agent
-{"cmd":"screen.set","setting":"...","value":"..."} - background (dusk, night, mist or a color), accent (color), glass (50 to 100), blur (0 to 40), bar (top, center, bottom), panel (left, right), clock (on, off), text (14 to 22), layout (bare, dashboard)
+{"cmd":"screen.set","setting":"...","value":"..."} - background (dusk, night, mist or a color), accent (color), glass (50 to 100), blur (0 to 40), bar (top, center, bottom), panel (left, right: the side the commands and settings panel opens from; the agents panel is always on the opposite side, so to move the agents panel left, set panel to right), clock (on, off), text (14 to 22), layout (bare, dashboard)
 {"cmd":"screen.undo"}
 {"cmd":"open","what":"..."} - files, trash, wifi, bluetooth, sound, agents, people, password
 {"cmd":"sound.set","change":"..."} - up, down, mute, unmute, or 0 to 100

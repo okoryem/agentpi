@@ -455,6 +455,8 @@ function restyle(l,smart){
  if(/look like.*(mockup|dashboard|first|old)|dashboard (layout|look|view)/.test(l)){look({layout:'dashboard',background:'#1d1922'},'Here’s the dashboard look.');return 1}
  if(/\b(bare|empty|minimal|simple)\b.*(screen|again|look|layout|bones)|go back to (the )?(bare|empty|minimal)/.test(l)){look({layout:'bare',background:'dusk'},'Back to the bare screen.');return 1}
  let m;
+ // The two panels are always on opposite sides, so moving one swaps them.
+ if(/\bagents?\b/.test(l)&&(m=l.match(/\b(panel|side ?bar|list|button)\b.*\b(left|right)\b/))){const to=m[2]==='left'?'right':'left';if(c.panel===to)tell('',`Your agents are already on the ${m[2]}.`);else look({panel:to},`Your agents now open from the ${m[2]}, and the other panel from the ${to}.`);return 1}
  if((m=l.match(/\bpanel\b.*\b(left|right)\b/))){look({panel:m[1]},`The panel now opens from the ${m[1]}.`);return 1}
  if((m=l.match(/\bbar\b.*\b(top|bottom|center|middle)\b/))){const b=m[1]==='middle'?'center':m[1];look({bar:b},`The bar now opens at the ${b}.`);return 1}
  if(/\bglass\b|see.?through|transparen/.test(l)){const g=Math.min(100,Math.max(50,c.glass+(/dark|solid|less (see|trans)/.test(l)?16:-12)));look({glass:g},g>c.glass?'The glass is more solid.':'The glass is clearer.');return 1}
