@@ -59,7 +59,7 @@ pub fn decide(project: &Path, perms: &Perms, tool: &str, input: &Value) -> Decis
             let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             by_level(&perms.write, "The user doesn't allow changing files.", Decision::Ask(
                 "Can I change files?".into(),
-                format!("I'll start with {name}. Your yes covers files inside this project until I finish."), "write"))
+                format!("I'll start with {name}."), "write"))
         }
         "Read" | "Glob" | "Grep" => {
             let path = if tool == "Read" { text("file_path") } else { text("path") };
@@ -72,7 +72,7 @@ pub fn decide(project: &Path, perms: &Perms, tool: &str, input: &Value) -> Decis
             if online && !["yes", "ask"].contains(&perms.net.as_str()) { return Decision::Deny("The user doesn't allow internet access.".into()); }
             let level = if online && perms.run == "yes" { &perms.net } else { &perms.run };
             by_level(level, "The user doesn't allow running commands.", Decision::Ask(
-                if online { "Can I run this command with internet access?" } else { "Can I run this command?" }.into(), line.into(), "run"))
+                if online { "Can I run this command with internet access?" } else { "Can I run this command?" }.into(), line.into(), if online { "net" } else { "run" }))
         }
         "WebFetch" if !public(&text("url")) => Decision::Deny("You may only open public web pages.".into()),
         "WebFetch" => by_level(&perms.net, "The user doesn't allow internet access.",

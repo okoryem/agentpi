@@ -9,7 +9,9 @@ The goal is an operating system designed for AI to control: one short list of co
 - Start up to two Claude Code agents, each in its own project folder
 - Answer their questions in a pop-up that shows the exact command
 - Name your agents and pick an AI for each ("Bob, build a tip calculator"). Only Claude works today; OpenAI, Google and Grok can be chosen but aren't connected yet
-- Leave the mic on: it acts when you pause, and "never mind" takes it back. There's no wake word, so it reacts to requests from anyone nearby. Allowing an agent's command always takes a click
+- Leave the mic on: it acts when you pause, and "never mind" takes it back. There's no wake word, so it reacts to requests from anyone nearby.
+- Say yes once and an agent can change files and run offline commands in its project until that job ends. You can say it out loud. Internet access is asked about each time, and needs a click
+- Choose who you talk to: the small built-in AI, or Claude ("switch the main model to Claude"). Claude remembers the conversation and picks from a fixed list of commands. What you say is then sent to Anthropic, including anything an always-on mic picks up
 - Stop an agent and everything it started
 - See, undo and restore the files an agent changed
 - Say things your own way: a small built-in AI (Qwen3 0.6B) runs on the Pi and works out which command you meant

@@ -6,6 +6,7 @@ mod local;
 mod people;
 mod policy;
 mod sound;
+mod talk;
 mod undo;
 mod voice;
 mod wall;
@@ -44,6 +45,8 @@ pub struct Agent {
     pub q: Option<Question>, pub perm: Perms,
     /// "yes" to changing files lasts until this run ends
     pub write_ok: bool,
+    /// the same for commands that stay inside the wall and offline
+    #[serde(default)] pub run_ok: bool,
     pub before: String, pub after: String, pub undone: bool,
     pub files: Vec<(String, u32, u32)>,
     /// The named helper doing this, if one was chosen.
@@ -59,7 +62,9 @@ const AIS: [(&str, &str, bool); 4] = [("claude", "Claude", true), ("openai", "Op
 impl Agent { pub fn active(&self) -> bool { self.state == "run" || self.state == "need" } }
 
 #[derive(Default, Serialize, Deserialize)]
-pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String>, #[serde(default)] pub team: Vec<Helper> }
+pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String>, #[serde(default)] pub team: Vec<Helper>,
+    /// Who you talk to: "claude", or empty for the built-in AI.
+    #[serde(default)] pub main: String }
 impl State {
     pub fn get(&mut self, id: &str) -> Option<&mut Agent> { self.agents.iter_mut().find(|a| a.id == id) }
 }
@@ -72,6 +77,7 @@ pub struct App {
     pub projects: PathBuf, pub data: PathBuf, pub conf: PathBuf, pub claude: PathBuf, pub program: PathBuf,
     /// The person's id, so two people's agents never get mixed up.
     pub who: String,
+    pub talk: Mutex<Option<talk::Talk>>,
 }
 
 impl App {
@@ -109,7 +115,7 @@ impl House {
             Err(_) => State::default(),
         };
         let app = App { state: Mutex::default(), live: Mutex::default(), projects, data, conf: conf.join("screen.conf"), claude: h.join(".local/bin/claude"),
-            program: env::current_exe().map_err(|e| e.to_string())?, who: id.into() };
+            program: env::current_exe().map_err(|e| e.to_string())?, who: id.into(), talk: Mutex::default() };
         // Anything still running from before a crash.
         for a in state.agents.iter_mut().filter(|a| a.active()) {
             a.state = "stop".into(); a.q = None; a.result = "Stopped when the system restarted.".into();
@@ -200,7 +206,7 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             let before = app.undo(&project).snapshot("before")?;
             s.next += 1;
             let a = Agent { id: format!("a{}", s.next), name: name.clone(), project, task, state: "run".into(), steps: vec!["Read your request".into()],
-                result: String::new(), q: None, perm: Perms::default(), write_ok: false, before, after: String::new(), undone: false, files: vec![], by: by.clone() };
+                result: String::new(), q: None, perm: Perms::default(), write_ok: false, run_ok: false, before, after: String::new(), undone: false, files: vec![], by: by.clone() };
             let new = a.id.clone();
             s.agents.insert(0, a.clone());
             note(&mut s, format!("agent.start project=\"{name}\""));
@@ -233,16 +239,18 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             say(format!("Removed {name}. Its projects are still here."))
         }
         "agent.answer" => {
-            let yes = match arg("reply").as_str() { "yes" => true, "no" => false, _ => return Err("Answer yes or no.".into()) };
+            let (yes, job) = match arg("reply").as_str() { "yes" => (true, false), "job" => (true, true), "no" => (false, false), _ => return Err("Answer yes, job or no.".into()) };
             let mut s = app.lock();
             let a = s.get(&id).ok_or("I can't find that agent.")?;
             let Some(q) = a.q.clone() else { return Err(format!("{} isn't asking anything.", a.name)) };
             // The pop-up says which question it showed, so a late click can't approve a newer one.
             if arg("title") != q.title || arg("why") != q.why { return Err("That question has changed. Please look again.".into()); }
+            if job && q.kind == "net" { return Err("Internet access is asked about each time.".into()); }
             if yes && q.kind == "write" { a.write_ok = true; }
+            if job { a.write_ok = true; a.run_ok = true; }
             a.q = None; a.state = "run".into();
             let name = a.name.clone();
-            note(&mut s, format!("agent.answer agent=\"{name}\" reply=\"{}\"", if yes { "allow once" } else { "no" }));
+            note(&mut s, format!("agent.answer agent=\"{name}\" reply=\"{}\"", if job { "allow for this job" } else if yes { "allow once" } else { "no" }));
             drop(s);
             agent::reply(app, &id, &q.request, if yes { Ok(q.input) } else { Err("The user said no. Find another way, or finish without it.".into()) });
             say(if yes { format!("{name} is carrying on.") } else { format!("{name} won't do that.") })
@@ -298,6 +306,35 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
                     "stop" => "stopped".into(), "fail" => "failed".into(), _ => format!("finished, {} changed", plural(a.files.len())) }));
             }
             Ok(json!({"pick": local::understand(&text, &agents, 45)?}))
+        }
+        "model.main" => {
+            let name = arg("name");
+            let main = match name.as_str() {
+                "local" => "",
+                "claude" if app.claude.exists() => "claude",
+                "claude" => return Err("Claude isn't installed on this computer yet.".into()),
+                n => return Err(AIS.iter().find(|a| a.0 == n).map(|a| format!("{} isn't connected yet. You can use Claude or the built-in AI.", a.1)).unwrap_or("I don't know that AI.".into())),
+            };
+            { let mut s = app.lock(); s.main = main.into(); note(&mut s, format!("model.main name={name}")); }
+            // Whoever you talked to before forgets the conversation.
+            *app.talk.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            say(if main.is_empty() { "You're talking to the built-in AI again. What you say stays on this computer, unless you start an agent." } else { "You're talking to Claude now. What do you want to do?" })
+        }
+        "request.talk" => {
+            let short = |t: &str, n: usize| t.chars().map(|c| if c.is_control() { ' ' } else { c }).take(n).collect::<String>();
+            let text = short(&arg("text"), 1500);
+            if text.is_empty() { return Err("I didn't catch that.".into()); }
+            let notes = {
+                let s = app.lock();
+                if s.main != "claude" { return Err("Claude isn't your main AI right now.".into()); }
+                let team: Vec<_> = s.team.iter().map(|t| json!({"name": t.name, "ai": t.ai, "ready": AIS.iter().any(|a| a.0 == t.ai && a.2)})).collect();
+                let work: Vec<_> = s.agents.iter().take(8).map(|a| json!({"name": a.name, "by": a.by, "state": match a.state.as_str() { "run" => "working", "need" => "waiting for the person to answer", "stop" => "stopped", "fail" => "failed", _ => "finished" },
+                    "task": short(&a.task, 160), "result": short(&a.result, 300), "files_changed": a.files.len(), "undone": a.undone})).collect();
+                let look: Vec<String> = fs::read_to_string(&app.conf).unwrap_or_default().lines().filter(|l| !l.trim_start().starts_with('#') && l.contains('=')).take(12).map(|l| short(l.split("  #").next().unwrap_or("").trim(), 40)).collect();
+                json!({"person": me.name, "time": short(&arg("now"), 40), "named_agents": team, "work_newest_first": work, "screen": look, "since_last_time": short(&arg("since"), 400)}).to_string()
+            };
+            let mut talk = app.talk.lock().unwrap_or_else(|e| e.into_inner());
+            talk::ask(&mut talk, &app.claude, &app.data, &notes, &text)
         }
         "project.list" => {
             let mut names: Vec<String> = fs::read_dir(&app.projects).map_err(|e| e.to_string())?.flatten()
@@ -491,7 +528,7 @@ fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
                 let s = app.lock();
-                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "team": s.team, "ais": AIS.iter().map(|a| json!({"id": a.0, "name": a.1, "ready": a.2})).collect::<Vec<_>>(), "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
+                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "team": s.team, "main": s.main, "ais": AIS.iter().map(|a| json!({"id": a.0, "name": a.1, "ready": a.2})).collect::<Vec<_>>(), "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();

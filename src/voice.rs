@@ -30,7 +30,7 @@ pub fn hear(wav: &[u8], names: &[String]) -> Result<String, String> {
     let seconds = check(wav)?;
     // Whisper normally works through 30 seconds every time. Short requests need less.
     let window = ((seconds * 50.0) as u32 + 128).clamp(512, 1500);
-    let hint = format!("Agentpi, connect to Wi-Fi. Undo that. {}", names.iter().take(8).map(|n| format!("{n}. ")).collect::<String>());
+    let hint = format!("Agentpi, connect to Wi-Fi. Undo that. Claude. {}", names.iter().take(8).map(|n| format!("{n}. ")).collect::<String>());
     let cut = "agentos-voice-7f3a91c2d4";
     let mut body = Vec::with_capacity(wav.len() + 1024);
     for (k, v) in [("audio_ctx", window.to_string()), ("prompt", hint), ("temperature", "0.0".into()), ("response_format", "json".into())] {

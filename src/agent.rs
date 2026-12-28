@@ -82,7 +82,7 @@ fn finish(app: &App, id: &str, state: &str, result: String) {
     let mut s = app.lock();
     if let Some(a) = s.get(id) {
         if a.active() { a.state = state.into(); a.result = result; }
-        a.q = None; a.write_ok = false;
+        a.q = None; a.write_ok = false; a.run_ok = false;
         record(app, a);
     }
     app.save(&s);
@@ -127,6 +127,8 @@ fn run(app: Arc<App>, a: Agent) {
                 let Some(a) = s.get(id).filter(|a| a.active()) else { continue };
                 let mut perms = a.perm.clone();
                 if a.write_ok && perms.write == "ask" { perms.write = "yes".into(); }
+                // Internet access is still asked about, even inside a job you said yes to.
+                if a.run_ok && perms.run == "ask" { perms.run = "yes".into(); }
                 let mut d = decide(&project, &perms, r["tool_name"].as_str().unwrap_or(""), &r["input"]);
                 if a.q.is_some() && matches!(d, Decision::Ask(..)) { d = Decision::Deny("Ask one thing at a time. Try this again.".into()); }
                 match d {
