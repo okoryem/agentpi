@@ -85,6 +85,19 @@ code{overflow-wrap:anywhere}
 .more ol{margin:0;padding-left:20px}
 .cm{display:block;padding:7px 0;border-bottom:1px solid var(--line)}
 @media(min-width:900px){.open #pop,.crew.p-left #pop{left:calc(50% - 200px)}.open.p-left #pop,.crew #pop{left:calc(50% + 200px)}}
+/* an open app */
+#app{position:fixed;inset:0;z-index:1;display:grid;grid-template-rows:auto auto 1fr;background:var(--flat,#24172e)}
+#app[hidden],#an:empty{display:none}
+#ah{display:flex;gap:8px;align-items:center;min-height:84px;padding:0 82px}
+#ah h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;color:var(--fg)}#ah button{color:var(--fg);flex-shrink:0}
+#an{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 24px;background:#1b1421}
+#af{grid-row:3;width:100%;height:100%;min-height:0}#af iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.app #ear{top:20px;right:82px;bottom:auto}.app #cap{top:74px;bottom:auto}
+.app #hint,.app #clock,.app #desk{display:none}
+@media(max-width:700px){.app #et{display:none}.app #ear{top:auto;bottom:18px;right:18px}.app #cap{top:auto;bottom:74px}}
+.mine{display:flex;gap:8px;align-items:center;margin-top:8px}.mine .net{flex:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:0 0 20px}.facts dt{color:var(--dim)}.facts dd{margin:0;font-size:1.3em;font-weight:600}
+#sheet h4{margin:20px 0 4px;font-size:1em;font-weight:500;color:var(--dim)}
 /* settings file */
 #file,#sheet{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:20px;display:grid;gap:12px;overflow:auto}
 #file[hidden],#sheet[hidden]{display:none}
@@ -131,6 +144,7 @@ pre{margin:0;max-height:260px;overflow:auto;padding:12px;border-radius:12px;back
 <div id="bar" class="glass off"><form id="form"><input id="say" aria-label="Tell your computer what to do" placeholder="What do you want done?" autocomplete="off"><button type="button" id="mic" data-do="mic" aria-label="Talk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form><div id="heard" aria-live="polite"></div></div>
 <main id="dash"></main>
 </div>
+<section id="app" aria-labelledby="at" hidden><div id="ah"><h2 id="at"></h2><button data-do="appedit">Change</button><button data-do="appclose">Close</button></div><div id="an" aria-live="polite"></div><div id="af"></div></section>
 <div id="pop" class="glass" aria-live="polite"></div>
 <button id="tab" class="glass" data-do="panel" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M9 15h8"/></svg></button>
 <button id="ctab" class="glass" data-do="crew" aria-controls="crew"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="7.5" r="3.2"/><path d="M2 18c.6-3.4 3-5 6-5s5.400 1.600 6 5M15 4.800a3 3 0 0 1 0 5.400M17 13.600c1.700.7 2.700 2.200 3 4.400"/></svg><i id="dot"></i></button>
@@ -174,20 +188,21 @@ const px=document.createElement('canvas').getContext('2d',{willReadFrequently:tr
 const light=c=>{px.fillStyle='#000';px.fillStyle=c;px.fillRect(0,0,1,1);const[r,g,b]=px.getImageData(0,0,1,1).data;return(r*299+g*587+b*114)/1000>140};
 function paint(){
  const c=S.conf,w=WALL[c.background],b=document.body,p=(k,v)=>root.style.setProperty(k,v);
- b.className=[S.panel&&'open',S.crew&&'crew',c.layout==='dashboard'&&'dash',!w&&'flat','b-'+c.bar,'p-'+c.panel].filter(Boolean).join(' ');
+ b.className=[S.panel&&'open',S.crew&&'crew',c.layout==='dashboard'&&!S.app&&'dash',S.app&&'app',!w&&'flat','b-'+c.bar,'p-'+c.panel].filter(Boolean).join(' ');
  if(w)w.slice(0,7).forEach((x,i)=>p('--w'+i,x));
  p('--flat',w?w[6]:c.background);p('--fg',w?w[7]:light(c.background)?'#1b1720':'#fff');
  p('--acc',c.accent);p('--on',light(c.accent)?'#1d1014':'#fff');p('--a',c.glass/100);p('--blur',c.blur+'px');p('--size',c.text+'px');
  $('clock').hidden=c.clock!=='on';}
 /* ---- real agents, from the Pi ---- */
 const LV={yes:'allowed',ask:'ask first',no:'never'},PN={write:'Changing its files',run:'Running commands',net:'Internet'};
-let S={conf:base(),past:[],bar:false,panel:false,crew:false,team:[],ais:[],main:'',since:[],used:false,heard:null,open:null,look:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
+let S={conf:base(),past:[],bar:false,panel:false,crew:false,team:[],ais:[],main:'',since:[],used:false,heard:null,open:null,look:false,apps:[],app:null,fresh:null,web:false,agents:[],log:[],system:{},wifi:{},bt:{},sheet:null,mic:'',lost:false,diff:null};
 const get=id=>S.agents.find(a=>a.id===id),by=(...s)=>S.agents.filter(a=>s.includes(a.state)),nf=n=>n+(n===1?' file':' files');
 const B=(d,t,c='',w='')=>`<button type="button" id="${w}${d.replace(/\W/g,'-')}" data-do="${d}" class="${c}">${t}</button>`;
 const busy=a=>a.state==='run'||a.state==='need';
 const bar=a=>`<span class="st" role="img" aria-label="${a.steps.length} steps so far">${a.steps.slice(-12).map((_,i,x)=>`<i class="${i===x.length-1&&busy(a)?'n':'d'}"></i>`).join('')}</span>`;
 const say1=a=>a.undone?'Undone':a.state==='need'?'Waiting for your answer':a.state==='stop'?'Stopped':a.state==='fail'?'Ran into a problem':a.state==='done'?'Finished'+(a.files.length?', '+nf(a.files.length)+' changed':''):a.steps.at(-1)||'Starting';
-const ends=(a,w)=>busy(a)?B('stop '+a.id,'Stop','',w):a.files.length?a.undone?B('redo '+a.id,'Put changes back','',w):B('undo '+a.id,'Undo','',w):'';
+const made=(a,w)=>!busy(a)&&S.apps.some(x=>x.id===a.project)?B('appopen '+a.id,'Open app','pri',w):'';
+const ends=(a,w)=>made(a,w)+busy(a)?B('stop '+a.id,'Stop','',w):a.files.length?a.undone?B('redo '+a.id,'Put changes back','',w):B('undo '+a.id,'Undo','',w):'';
 const cmdText=q=>q.kind==='write'?`<p>${esc(q.why)}</p>`:`<pre>${esc(q.why)}</pre>`;
 const ask1=(a,w)=>`<p>${esc(a.name)}</p><h3>${esc(a.q.title)}</h3>${cmdText(a.q)}${a.q.kind==='net'?'<p class="dim">Internet access is asked about each time, and needs a click.</p>':`<p class="dim">${EAR.keep?'Say “yes” or click. ':''}Allowing the job covers its files and commands inside this project until it finishes.</p>`}<div class="row">${a.q.kind==='net'?B('yes '+a.id,'Allow once','pri',w):B('job '+a.id,'Allow for this job','pri',w)+B('yes '+a.id,'Just this once','',w)}${B('no '+a.id,'Don’t allow','',w)}</div>`;
 const color=d=>d.split('\n').filter(l=>!/^(index|diff|new file|deleted file|\+\+\+ \/dev|--- \/dev|--- a)/.test(l)).map(l=>`<span class="${l[0]==='+'?'plus':l[0]==='-'?'minus':''}">${esc(l)}</span>`).join('\n');
@@ -195,16 +210,16 @@ const row=a=>`<button class="ag" id="o-${a.id}" data-do="open ${a.id}" aria-expa
 let popped='',panelHTML='',dashHTML='',crewHTML='',teamHTML='',aiHTML='';
 const box=t=>{const x=S.ais.find(x=>x.id===t.ai),a=S.agents.find(a=>a.by===t.name&&busy(a));return `<div class="box"><div class="row"><h3>${esc(t.name)}</h3><span class="dim">${esc(x?.name||t.ai)}</span></div><p class="dim">${a?'Working on '+esc(a.name):x?.ready?'Free':'Waiting for '+esc(x?.name||t.ai)+' to be connected'}</p><div class="row">${x?.ready?B('task '+t.id,'Give it a task',a?'':'pri'):'<span></span>'}${B('gone '+t.id,S.sure===t.id?'Yes, remove':'Remove')}</div></div>`};
 function draw(){
- const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard';
+ const f=document.activeElement?.id,h=S.heard,need=by('need').filter(a=>a.q),run=by('run','need'),fin=by('done','stop','fail'),d=S.conf.layout==='dashboard'&&!S.app;
  const hh=h?`${h.cmd?`<code class="dim">${esc(h.cmd)}</code>`:''}<p>${esc(h.text)}</p>${h.act?`<div class="row">${B('confirm','Yes, '+esc(h.verb),'pri')}${h.task?B('startit','Start an agent instead'):''}${B('cancel','Cancel')}</div>`:h.task?`<div class="row">${B('startit','Start an agent on it','pri')}${B('cancel','Cancel')}</div>`:''}`:'';
  if($('heard').dataset.h!==hh){$('heard').dataset.h=hh;$('heard').innerHTML=hh}
  $('bar').classList.toggle('off',!S.bar);$('hint').textContent=S.lost?'Can’t reach the Pi. Trying again…':'Click anywhere, or just start typing';$('hint').hidden=S.locked||!S.lost&&(S.used||S.bar||need.length>0);
- const k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:'';if(k!==popped){popped=k;$('pop').innerHTML=k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
+ const nu=!need.length&&!d&&S.fresh&&S.apps.find(x=>x.id===S.fresh),k=need.length&&!d?need[0].id+need[0].q.title+need[0].q.why+need.length:nu?'new '+nu.id+nu.name:'';if(k!==popped){popped=k;$('pop').innerHTML=nu?`<h3>${esc(nu.name)} is ready</h3><div class="row">${B('appnew','Open it','pri')}${B('applater','Later')}</div>`:k?ask1(need[0],'q-')+(need.length>1?`<p class="dim">${need.length-1} more waiting</p>`:''):''}
  $('panel').classList.toggle('off',!S.panel);document.body.classList.toggle('open',S.panel);$('crew').classList.toggle('off',!S.crew);document.body.classList.toggle('crew',S.crew);$('ctab').setAttribute('aria-expanded',S.crew);$('ctab').setAttribute('aria-label',(S.crew?'Close':'Open')+' your agents, '+run.length+' working');$('tab').setAttribute('aria-expanded',S.panel);$('tab').setAttribute('aria-label',(S.panel?'Close':'Open')+' the panel');$('dot').hidden=!run.length;
  const cw=run.map(row).join('')||'<p>Nobody right now</p>';if(cw!==crewHTML){crewHTML=cw;$('cw').innerHTML=cw}
  const ct=S.team.map(box).join('')||'<p>None yet. Add one below, or just ask for something and an unnamed agent will do it.</p>';if(ct!==teamHTML){teamHTML=ct;$('ct').innerHTML=ct}
  const ca=S.ais.map((x,i)=>`<label><input type="radio" name="ai" value="${x.id}"${i?'':' checked'}><b>${esc(x.name)}</b><span class="dim">${x.ready?'Ready':'Not connected yet'}</span></label>`).join('');if(ca!==aiHTML){aiHTML=ca;$('cp').innerHTML='<legend>Which AI should it use?</legend>'+ca}
- const p=`<section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('mainai','Main AI: '+(S.main==='claude'?'Claude':'built-in'),'','x-')}${B('wifi',S.wifi.name?'Wi-Fi: '+esc(S.wifi.name):'Choose Wi-Fi','','x-')}${B('files','Files','','x-')}${B('lock','Password','','x-')}${B('people','People','','x-')}${B('sound','Sound','','x-')}${B('bt','Bluetooth','','x-')}${B('talk',SPEAK.on?'Spoken replies: on':'Spoken replies: off','','x-')}${B('file','Open screen.conf','','x-')}</div>`;
+ const p=`<section><h2>Recent commands</h2>${S.log.slice(0,6).map(c=>`<code class="cm">${esc(c)}</code>`).join('')||'<p>None yet</p>'}</section><section><h2>Finished</h2>${fin.map(row).join('')||'<p>Nothing yet</p>'}</section>${S.system.temp!=null?`<p class="dim" style="margin-bottom:12px">${S.system.temp}°C, ${S.system.free_gb} GB memory free</p>`:''}<div class="row">${B('apps','Apps','','x-')}${B('files','Files','','x-')}${B('settings','Settings','','x-')}${B('activity','Activity','','x-')}</div>`;
  if(p!==panelHTML){panelHTML=p;$('panel').innerHTML=p}
  const x=d?`<div class="card glass ${need.length?'hot':''}">${need.length?ask1(need[0],'d-'):'<h3>Nothing needs you</h3>'}</div><div class="card glass">${by('run').map(a=>`<div><h3>${esc(a.name)}</h3><p class="dim">${esc(say1(a))}</p>${bar(a)}</div>`).join('')||'<h3>No agents working</h3>'}</div><div class="card glass wide"><h2 class="dim">Finished</h2>${fin.map(a=>`<div class="row" style="justify-content:space-between"><div><h3>${esc(a.name)}</h3><p class="dim">${esc(a.result||say1(a))}</p></div>${ends(a,'d-')}</div>`).join('')||'<p>Nothing yet</p>'}</div>`:'';
  if(x!==dashHTML){dashHTML=x;$('dash').innerHTML=x}
@@ -224,7 +239,7 @@ const bits=t=>t.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
 /* Is this just the computer hearing its own voice? */
 const echo=t=>{const own=new Set(bits(SPEAK.text||'')),w=bits(t);return w.length<2?!w.length||own.has(w[0]):w.filter(x=>own.has(x)).length/w.length>.34};
 function news(){const now=new Map(S.agents.map(a=>[a.id,a.state+(a.q?a.q.title:'')])),was=SPEAK.seen;SPEAK.seen=now;if(!was)return;
- for(const a of S.agents){if(was.get(a.id)===now.get(a.id)||!was.has(a.id))continue;if(a.state==='need'&&a.q)speak(a.name+' needs you. '+a.q.title);else if(a.state==='done')speak(a.name+' is finished.');else if(a.state==='fail')speak(a.name+' ran into a problem.')}}
+ for(const a of S.agents){if(was.get(a.id)===now.get(a.id)||!was.has(a.id))continue;if(a.state==='need'&&a.q)speak(a.name+' needs you. '+a.q.title);else if(a.state==='done')speak(a.name+' is '+(S.apps.some(x=>x.id===a.project)?'ready.':'finished.'));else if(a.state==='fail')speak(a.name+' ran into a problem.')}}
 function wav(x){const b=new DataView(new ArrayBuffer(44+x.length*2)),s=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
  s(0,'RIFF');b.setUint32(4,36+x.length*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,16000,true);b.setUint32(28,32000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,x.length*2,true);
  x.forEach((v,i)=>b.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true));return b.buffer}
@@ -304,7 +319,7 @@ async function take(t,how='',saw=null){
  const mine=turn;
  if(t){t=t.replace(FILL,'')||t;await hear(t.trim())}
  if(mine!==turn)return;
- if(how){touched=Date.now();S.used=true;const h=S.heard;if(h&&!S.sheet&&!S.panel&&!S.crew){S.bar=true;clearTimeout(hide);if(!h.act&&!h.task)hide=setTimeout(()=>{if(S.heard===h&&!$('say').value){S.heard=null;S.bar=false;draw()}},7000)}if(h&&!h.hushed)speak(h.text)}
+ if(how){touched=Date.now();S.used=true;const h=S.heard;if(h?.act&&S.sheet)S.sheet=null;if(h&&!S.sheet&&!S.panel&&!S.crew){S.bar=true;clearTimeout(hide);if(!h.act&&!h.task)hide=setTimeout(()=>{if(S.heard===h&&!$('say').value){S.heard=null;S.bar=false;draw()}},7000)}if(h&&!h.hushed)speak(h.aloud||h.text)}
  draw()}
 /* Something you said starts after a moment, so there is time to say “never mind”. Typed requests start at once. */
 function begin(args,label,text){
@@ -316,32 +331,81 @@ function begin(args,label,text){
  const tick=setInterval(()=>{if(PEND!==p)return clearInterval(tick);if(S.locked){PEND=null;return}if(hearing()||talking())return;if((p.left-=100)<=0){clearInterval(tick);go().then(()=>{if(text&&S.heard)S.heard.hushed=true;draw()})}},100)}
 /* ---- Claude as the one you talk to ---- */
 const whichAgent=n=>{n=String(n||'').toLowerCase();return S.agents.find(a=>a.name.toLowerCase()===n)||S.agents.find(a=>a.by.toLowerCase()===n&&busy(a))||S.agents.find(a=>a.by&&a.by.toLowerCase()===n)};
-async function chat(t){
- const my=turn,loose=spoken==='keep',how=spoken;S.thinking=true;if(!loose)tell('Claude','Thinking…');draw();
- const since=S.since.join(' ');S.since=[];const r=await send('request.talk',{text:t,now:new Date().toString().slice(0,33),since});
+/* What Claude can look up. `found` goes back to it, and a file's words are marked, because they could try to give orders. */
+const LOOKS={
+ activity:async()=>{const r=await send('system.activity');return r.error?r:{...r.activity,temperature:S.system?.temp}},
+ sound:async()=>{const r=await send('sound.status');return r.error?r:{volume:r.sound.volume,muted:r.sound.muted,plays_on:r.sound.outputs.map(o=>({name:o.name,now:o.now}))}},
+ wifi:async()=>{const r=await send('wifi.list');return r.error?r:r.networks.map(n=>({name:n.name,signal:n.signal,connected:n.now,saved:n.saved}))},
+ bluetooth:async()=>{const r=await send('bluetooth.list',{look:false});return r.error?r:r.devices.map(d=>({name:d.name,kind:d.kind,connected:d.connected,saved:d.paired}))},
+ trash:async()=>{const r=await send('files.trashed');return r.error?r:r.trash.slice(0,40).map(x=>x.from)},
+ files:async c=>{const r=await send('files.list',{path:String(c.path||'')});return r.error?r:r.items.slice(0,150).map(f=>f.dir?f.name+'/':`${f.name} (${size(f.size)})`)},
+ find:async c=>{const r=await send('files.find',{name:String(c.name||'')});return r.error?r:r.found.length?r.found:'Nothing has that name.'},
+ file:async(c,saw)=>{const r=await send('files.read',{path:String(c.path||'')});if(r.error)return r;if(r.kind!=='text')return r.kind==='picture'?'A picture. You can’t see it, but file.show can show it to them.':'Not a text file, or too big to read.';saw.file=true;return{text:r.content.slice(0,8000),...r.content.length>8000&&{cut_off:'Only the start is here.'}}}};
+const SAFE=/^(look|open|file\.(show|trash|restore)|bluetooth\.\w+|sound\.\w+|lock|agent\.start|system\.\w+)$/,BYNAME=(l,n,f=x=>x.name)=>{n=plain(String(n||''));return n&&(l.find(x=>plain(f(x))===n)||l.find(x=>plain(f(x)).includes(n)||n.includes(plain(f(x)))))};
+async function showFile(p){p=String(p||'').replace(/^\/+|\/+$/g,'');const at=p.lastIndexOf('/'),dir=p.slice(0,Math.max(at,0)),l=await send('files.list',{path:dir}),i=p?l.items?.findIndex(f=>f.name===p.slice(at+1)):-1;if(l.error)return l.error;if(p&&i<0)return'I can’t find '+p+'.';if(!p||l.items[i].dir){await openFiles(p);return''}await openFiles(dir);await fileAct.fopen(i);return''}
+async function chat(t,round=0,saw={},found=null){
+ const my=turn,loose=spoken==='keep',how=spoken;S.thinking=true;
+ // Text from a website could try to give orders, so apps that go online are only shown in the follow-up steps, where little else can be used.
+ const view=S.app&&(round?saw.app:!S.app.net.length)?await appUse([]):null;if(my!==turn)return;if(view&&S.app?.net.length)saw.web=true;if(round)tell('Claude',saw.now||'Using '+(S.app?.name||'the app')+'…');else if(!loose)tell('Claude','Thinking…');draw();
+ const since=S.since.join(' ');S.since=[];const r=await send('request.talk',{text:t,now:new Date().toString().slice(0,33),since,app:S.app?.name||'',view:view?JSON.stringify({controls:view.controls,text:view.text,problem:view.bad||undefined}):'',found:found?JSON.stringify(found):'',saw_file:!!saw.file,saw_web:!!saw.web,more:round>0});
  if(my!==turn)return;S.thinking=false;spoken=how;
  if(r.error)return tell('',r.error);
- if(!r.say&&!r.do.length){if(loose)S.heard=null;else tell('Claude','I don’t think that was for me.');return}
- const say=r.say||'Okay.',look1={},jobs=[],bad=[],miss=x=>bad.push(x);let offer=null,more='';
- for(const c of r.do){const a=whichAgent(c.agent);switch(c.cmd){
-  case'agent.start':{const h=c.helper?S.team.find(x=>x.name.toLowerCase()===String(c.helper).toLowerCase()):null,on=c.project?S.agents.find(a=>a.name.toLowerCase()===String(c.project).toLowerCase()):null;
+ if(!r.say&&!r.do.length&&!round){if(loose)S.heard=null;else tell('Claude','I don’t think that was for me.');return}
+ const say=r.say||'Okay.',look1={},jobs=[],bad=[],miss=x=>bad.push(x);let offer=null,more='',used=false,lock=false;const finds=[],was=r.saw||{},one=o=>{offer?miss('I can only ask about one of those at a time.'):offer=o};saw.now='';
+ // Once words from a file or website are in the conversation, starting agents and opening websites needs a yes, and files stay away from apps that go online.
+ const wary=round>0||was.file||was.web,leak=x=>x.net.length&&(was.file||saw.looked)?(miss(`${x.name} goes online, and I’ve looked at your files or settings, so I won’t type into it. You can do that one yourself, or say “start a new conversation”.`),true):false;
+ exec:for(const c of r.do){if(round&&!/^app\.(run|use|look)$/.test(c.cmd)&&(saw.web||!(saw.file?/^(look|file\.show|agent\.start)$/:SAFE).test(c.cmd))){miss('I stopped there, to be safe. Ask me for that part by itself.');continue}const a=whichAgent(c.agent);switch(c.cmd){
+  case'app.use':{if(!S.app){miss('No app is open.');break}if(leak(S.app))break;saw.app=true;const x=await appUse(Array.isArray(c.steps)?c.steps.slice(0,40):[]);used=true;if(x.bad)S.since.push('In the app: '+x.bad+'.');if(x.bad&&round>=5)miss('I couldn’t finish that in the app.');else if(x.bad)r.more=true;break}
+  case'app.run':{const x=findApp(String(c.app||S.app?.name||''));if(!x){miss(`I can’t find an app called ${c.app}.`);break}if(round&&S.app&&S.app.id!==x.id){miss('I stopped there, because only the open app can be used at that point.');break}if(leak(x))break;saw.app=true;
+   if(S.app?.id!==x.id){const y=await openApp(x);if(y.error){miss(y.error);break}}await appReady();if(my!==turn)return;
+   // Without that command, it's shown the app's buttons instead.
+   if(!S.apps.find(a=>a.id===x.id)?.commands?.some(k=>k.name===c.run)){S.since.push(`${x.name} has no command called ${c.run}. Work its controls instead.`);r.more=true;break}
+   const y=await appRun(String(c.run||''),c.with&&typeof c.with==='object'?c.with:{});if(y.bad){const b=y.bad[0].toUpperCase()+y.bad.slice(1).replace(/[.!]?$/,'.');
+    // Claude gets to see why and sort it out. The next step can only use the app.
+    if(round<3&&r.do.every(d=>/^app\./.test(d.cmd))){S.since.push(`${x.name} refused ${c.run}: ${b}`);more='';r.more=true;break exec}miss(b)}else if(y.said){
+    // An online app's words may come from a website, so they are read out but not carried into the next request.
+    S.since.push(x.net.length?`${x.name} answered them.`:`${x.name} answered: ${y.said}`);if(!r.say&&!r.more)more+=' '+y.said}break}
+  case'app.look':if(S.app){r.more=true;saw.app=true}else miss('No app is open.');break;
+  case'agent.start':{const h=c.helper?S.team.find(x=>x.name.toLowerCase()===String(c.helper).toLowerCase()):null,on=c.project?S.agents.find(a=>a.name.toLowerCase()===String(c.project).toLowerCase())||S.agents.find(a=>a.project===findApp(String(c.project))?.id):null;
    if(!c.task)miss('That task was empty.');else if(c.helper&&!h)miss(`There’s no agent called ${c.helper}.`);else if(c.project&&!on)miss(`I can’t find a project called ${c.project}.`);
    else jobs.push({task:String(c.task),...h&&{helper:h.id},...on&&{agent:on.id}});break}
-  case'agent.stop':if(a&&busy(a))offer={verb:'stop '+a.name,easy:true,act:{go:()=>run('agent.stop',{agent:a.id,confirmed:true},'agent.stop '+named(a))}};else miss('That agent isn’t working.');break;
-  case'changes.undo':if(a&&a.files.length&&!a.undone&&!busy(a))offer={verb:'undo '+a.name,easy:true,act:{go:()=>run('changes.undo',{agent:a.id,confirmed:true},'changes.undo '+named(a))}};else miss('There’s nothing to undo there.');break;
+  case'agent.stop':if(a&&busy(a))one({verb:'stop '+a.name,easy:true,act:{go:()=>run('agent.stop',{agent:a.id,confirmed:true},'agent.stop '+named(a))}});else miss('That agent isn’t working.');break;
+  case'changes.undo':if(a&&a.files.length&&!a.undone&&!busy(a))one({verb:'undo '+a.name,easy:true,act:{go:()=>run('changes.undo',{agent:a.id,confirmed:true},'changes.undo '+named(a))}});else miss('There’s nothing to undo there.');break;
   case'changes.restore':if(a?.undone){const x=await send('changes.restore',{agent:a.id});if(x.error)miss(x.error)}else miss('There’s nothing to put back there.');break;
   case'changes.show':a?showAgent(a):miss('I can’t find that agent.');break;
   case'team.add':{const x=await send('team.add',{name:String(c.name||''),ai:'claude'});if(x.error)miss(x.error);else await poll();break}
   case'screen.set':{const ch=lookFor(String(c.setting),String(c.value??''));ch?Object.assign(look1,ch):miss(`I can’t set ${c.setting} to ${c.value}.`);break}
   case'screen.undo':S.past.length?unlook():miss('There’s no screen change to undo.');break;
-  case'open':{const f={files:()=>openFiles(),trash:async()=>{await openFiles();await fileBin()},wifi:openWifi,bluetooth:openBt,sound:openSound,people:()=>openSheet('people'),password:()=>openSheet('lock'),agents:()=>{S.crew=true;S.panel=S.bar=false;last(()=>{S.crew=false;S.heard=null})}};Object.hasOwn(f,c.what)?await f[c.what]():miss('I can’t open that.');break}
+  case'open':{const f={apps:()=>openSheet('apps'),settings:()=>openSheet('settings'),activity:()=>{openActivity()},files:()=>openFiles(),trash:async()=>{await openFiles();await fileBin()},wifi:openWifi,bluetooth:openBt,sound:openSound,people:()=>openSheet('people'),password:()=>openSheet('lock'),agents:()=>{S.crew=true;S.panel=S.bar=false;last(()=>{S.crew=false;S.heard=null})}};Object.hasOwn(f,c.what)?await f[c.what]():miss('I can’t open that.');break}
+  case'app.open':{const x=findApp(String(c.app||''));if(x){if(S.app?.id!==x.id){const y=await openApp(x);if(y.error)miss(y.error);else await appReady()}used=true;saw.app=true}else miss(`I can’t find an app called ${c.app}.`);break}
+  case'app.close':S.app?closeApp():miss('No app is open.');break;
+  case'app.remove':{const x=findApp(String(c.app||''));x?one({verb:'remove '+x.name,act:{go:()=>run('app.remove',{app:x.id,confirmed:true},'app.remove')}}):miss(`I can’t find an app called ${c.app}.`);break}
+  case'web.open':if(!kiosk||wary)one({verb:'open it',ask:wary?'Open '+String(c.url||'')+'?':'',act:{go:()=>openWeb(String(c.url||''))}});else{const x=await send('web.open',{url:webAt(String(c.url||'duckduckgo.com'))});if(x.error)miss(x.error)}break;
+  case'look':{const f=Object.hasOwn(LOOKS,c.at)&&LOOKS[c.at];if(!f){miss('I can’t look that up.');break}saw.now=c.at==='file'?'Reading '+String(c.path||'').split('/').pop()+'…':'Looking…';tell('Claude',saw.now);draw();
+   const x=await f(c,saw);if(my!==turn)return;saw.looked=true;if(JSON.stringify(finds).length<30000)finds.push({at:c.at,...c.path&&{path:String(c.path)},...x?.error?{problem:x.error}:{is:x}});r.more=true;break}
+  case'file.show':{const e=await showFile(c.path);if(e)miss(e);break}
+  case'file.trash':{const path=String(c.path||'').replace(/^\/+|\/+$/g,'');if(!path){miss('Which file?');break}one({verb:'move it to the trash',easy:true,ask:`Move ${path} to the trash? You can put it back.`,act:{go:()=>run('files.trash',{path})}});break}
+  case'file.restore':{const l=await send('files.trashed'),x=BYNAME(l.trash||[],c.path,x=>x.from);if(!x){miss('I can’t find that in the trash.');break}const y=await send('files.restore',{id:x.id});y.error?miss(y.error):more+=' '+y.text;break}
+  case'bluetooth.connect':case'bluetooth.disconnect':case'bluetooth.forget':{const l=await send('bluetooth.list',{look:false}),d=BYNAME((l.devices||[]).filter(d=>d.paired),c.name);if(l.error){miss(l.error);break}if(!d){miss(`I haven’t saved a device called ${c.name}. Say “open Bluetooth” to pair it.`);break}
+   if(c.cmd==='bluetooth.forget'){one({verb:'forget it',ask:`Forget ${d.name}? You’d have to pair it again.`,act:{go:()=>run(c.cmd,{id:d.id})}});break}const y=await send(c.cmd,{id:d.id});y.error?miss(y.error):more+=' '+y.text;break}
+  case'sound.output':{const l=await send('sound.status'),o=BYNAME(l.sound?.outputs||[],c.name);if(!o){miss(l.error||`I can’t play sound on ${c.name}.`);break}const y=await send('sound.output',{id:o.id});y.error?miss(y.error):more+=' '+y.text;break}
+  case'sound.test':{const y=await send('sound.test');y.error?miss(y.error):more+=' '+y.text;break}
+  case'lock':lock=true;break;
+  case'system.restart':case'system.off':{const y=await send(c.cmd);y.error?miss(y.error):one({verb:y.confirm,ask:y.text,act:{cmd:c.cmd,args:{},label:c.cmd}});break}
   case'sound.set':{const x=await send('sound.set',{change:String(c.change)});if(x.error)miss(x.error);break}
   case'system.status':{const x=await send('system.status');more+=' '+(x.error||x.text);break}
   default:miss('That isn’t something I can do yet.')}
   if(my!==turn)return}
  if(Object.keys(look1).length)look(look1,'');
+ if(r.more&&(finds.length||S.app&&saw.app)&&!bad.length&&!offer&&!jobs.length&&!lock&&round<6)return chat(t,round+1,saw,finds.length?finds:null);
+ // One question at a time, so the words and the button always mean the same thing.
+ if(offer&&jobs.length){jobs.length=0;miss('I haven’t started an agent. Answer this first, then ask me again.')}
+ if(r.more&&finds.length&&round>=6)miss('I couldn’t find that out.');
  if(bad.length)S.since.push('These did not work: '+bad.join(' '));
- const text=[say,more.trim(),...bad].filter(Boolean).join(' ');
+ const text=[r.say||!more&&!bad.length&&!offer?.ask?say:'',more.trim(),offer?.ask,...new Set(bad)].filter(Boolean).join(' ');
+ if(lock)return lockNow();
+
+ if(jobs.length&&wary){const what=jobs.map(j=>`“${j.task}”`).join(' and ');return tell('Claude: agent.start',`${text} Start an agent on this? ${what}`,{verb:'start it',easy:true,aloud:text+' Should I start an agent on it? The task is on your screen.',act:{go:()=>{spoken='';return begin(jobs,'agent.start','')}}})}
  if(jobs.length)return begin(jobs,'Claude: agent.start',text);
  tell('Claude'+(r.do.length?': '+r.do.map(c=>c.cmd).join(', '):''),text,offer||{})}
 /* ---- windows ---- */
@@ -350,7 +414,7 @@ function drawSheet(){const k=S.sheet;$('sheet').hidden=!k;if(!k){sheetHTML='';re
  const w=SHEETS[k.kind];$('st').textContent=w.title;const m=w.message(k);if($('sm').textContent!==m)$('sm').textContent=m;
  const h=w.body(k);if(h!==sheetHTML){sheetHTML=h;$('sb').innerHTML=h}}
 function openSheet(kind,x={}){if(S.locked)return;S.sheet={kind,...x};S.bar=S.panel=S.crew=false;last(()=>{if(S.sheet?.kind===kind){closeSheet();S.heard=null}else tell('','Okay.')});S.used=true;S.heard=null;draw();$('sx').focus()}
-function closeSheet(){S.sheet=null;draw();$('tab').focus()}
+function closeSheet(){S.sheet=null;draw();S.app?S.app.frame.focus():$('tab').focus()}
 SHEETS.wifi={title:'Wi-Fi',
  message:k=>k.error||(k.asked&&S.wifi.message)||(k.nets?'':'Looking for networks…'),
  body:k=>(k.nets||[]).map((n,i)=>`<button class="net" id="n-${i}" data-do="net ${i}" aria-expanded="${k.pick===i}"${n.ok?'':' disabled'}><b>${esc(n.name)}</b><span class="dim">${!n.ok?'Not supported':n.now?'Connected':n.saved?'Saved':n.lock?'Locked':'Open'}, ${n.signal>65?'strong':n.signal>40?'fair':'weak'}</span></button>${k.pick===i?`<form id="wf">${n.lock?`<label for="wp">${n.saved?'Password (leave empty to use the saved one)':'Password'}</label><input id="wp" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><label class="show"><input type="checkbox" id="ws"> Show password</label>`:'<p>This network has no password, so others nearby could see some of what you do.</p>'}<p class="dim">If you’re using this from another device, it will lose touch with the Pi until it joins the same network.</p><div class="row"><button class="pri" id="wc">Connect</button></div></form>`:''}`).join('')+(k.nets?`<div class="row" style="margin-top:12px">${B('scan','Look again')}</div>`:'')};
@@ -400,8 +464,70 @@ SHEETS.people={title:'People',message:k=>k.note||'',body:k=>{const L=S.lock||{pe
  +`<div class="row" style="margin:14px 0 20px">${L.people.length>1?B('locknow','Switch person'):''}${B('lock','Your password','','p-')}</div>`
  +(L.owner?`<form id="wf" data-person>${F('pn','Add someone: their name','text')}${F('l1','PIN or password (leave empty for none)')}${F('l2','Type it again')}<div class="row"><button class="pri">Add person</button></div></form>`:'<p class="dim">Only the owner can add or remove people.</p>')}};
 SHEETS.main={title:'Who you talk to',message:k=>k.note||'',body:()=>`<p>This is the AI that hears you and works out what to do. Your agents keep their own AI.</p>`
- +[['local','Built-in AI','Private. It runs here and handles simple requests.',true],['claude','Claude','Smarter, and remembers the conversation. What you type or say is sent to Anthropic and uses your Claude plan.',true],...S.ais.filter(x=>x.id!=='claude').map(x=>[x.id,x.name,'Not connected yet.',false])].map(([id,n,d,ok])=>{const on=(S.main||'local')===id;return `<button class="net" id="ma-${id}" data-do="main ${id}" aria-pressed="${on}"${ok?'':' disabled'} style="margin-top:8px"><span style="white-space:normal"><b>${esc(n)}</b><br><span class="dim" style="white-space:normal;font-weight:400">${d}</span></span><span class="dim">${on?'In use':''}</span></button>`}).join('')
+ +[['local','Built-in AI','Private. It runs here and handles simple requests.',true],['claude','Claude','Smarter, and remembers the conversation. What you type or say, what’s in the app you have open, and files you ask about are sent to Anthropic and use your Claude plan.',true],...S.ais.filter(x=>x.id!=='claude').map(x=>[x.id,x.name,'Not connected yet.',false])].map(([id,n,d,ok])=>{const on=(S.main||'local')===id;return `<button class="net" id="ma-${id}" data-do="main ${id}" aria-pressed="${on}"${ok?'':' disabled'} style="margin-top:8px"><span style="white-space:normal"><b>${esc(n)}</b><br><span class="dim" style="white-space:normal;font-weight:400">${d}</span></span><span class="dim">${on?'In use':''}</span></button>`}).join('')
  +'<p class="dim" style="margin-top:14px">With Claude in use and the mic left on, anything said near the mic can be sent too, even if it wasn’t meant for the computer.</p>'};
+/* ---- apps ---- */
+const kiosk=location.hash==='#pi',plain=n=>n.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\b(the|my|a|an|app|application|program)\b/g,' ').replace(/\s+/g,' ').trim();
+/* Which app someone means. If two fit equally well, it doesn't guess. */
+function findApp(t){const q=plain(t);if(!q)return null;const w=q.split(' '),one=f=>{const l=S.apps.filter(f);return l.length===1?l[0]:null};
+ return S.apps.find(a=>a.name.toLowerCase()===t.toLowerCase().trim())||one(a=>plain(a.name)===q)||one(a=>{const n=plain(a.name).split(' ');return w.every(x=>n.includes(x))})||one(a=>{const n=plain(a.name);return n&&n.split(' ').every(x=>w.includes(x))})}
+let frames=0,asked=0;const waits=new Map();
+/* Asks the open app to do some steps, then what it shows. An app that doesn't answer isn't waited for long. */
+function appRun(name,args){return new Promise(ok=>{const a=S.app;if(!a)return ok({bad:'No app is open'});const id=++asked,t=setTimeout(()=>{waits.delete(id);ok({bad:'the app did not answer'})},8000);waits.set(id,x=>{clearTimeout(t);waits.delete(id);ok(x)});a.frame.contentWindow.postMessage({agentos:'run',id,name,with:args},'*')})}
+function appUse(steps){return new Promise(ok=>{const a=S.app;if(!a)return ok({controls:[],text:'',bad:'No app is open'});const id=++asked,t=setTimeout(()=>{waits.delete(id);ok({controls:[],text:'',bad:'the app did not answer'})},4000+steps.length*150);waits.set(id,x=>{clearTimeout(t);waits.delete(id);ok(x)});
+ a.frame.contentWindow.postMessage({agentos:'use',id,steps},'*')})}
+const appReady=()=>{const a=S.app;return a?.loaded||!a?null:new Promise(ok=>{a.frame.addEventListener('load',()=>setTimeout(ok,150),{once:true});setTimeout(ok,5000)})};
+async function openApp(a,again){
+ await flush();const r=await send('app.open',{app:a.id,...again&&{again:true}});if(r.error){tell('',r.error);return r}if(S.locked)return r;
+ const f=document.createElement('iframe'),v=++frames;f.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock');f.title=r.app.name;f.allow='autoplay';f.referrerPolicy='no-referrer';f.src='/app/'+r.ticket+'/';
+ S.app={...r.app,frame:f,v,no:again&&S.app?.id===a.id?S.app.no:new Set(),want:null};if(S.fresh===a.id)S.fresh=null;
+ $('af').replaceChildren(f);$('at').textContent=r.app.name;notice();S.used=true;$('app').hidden=false;
+ if(!again){S.sheet=null;S.panel=S.crew=S.bar=false;S.heard=null;last(()=>{closeApp();S.heard=null});f.addEventListener('load',()=>{if(S.app?.v===v&&!S.bar&&!S.sheet)f.focus()},{once:true})}
+ f.addEventListener('load',()=>{if(S.app?.v===v)S.app.loaded=true},{once:true});paint();draw();return r}
+function closeApp(){if(!S.app)return;flush();S.app=null;$('af').replaceChildren();$('app').hidden=true;notice();paint();draw();if(!S.bar&&!S.locked)$('desk').focus({focusVisible:false})}
+function notice(){const w=S.app?.want,h=w?`<span>${esc(S.app.name)} wants to use <b>${esc(w)}</b>. It can send that site anything you put in this app.</span><span class="row">${B('siteyes','Allow this site','pri')}${B('siteno','Not now')}</span>`:'';if($('an').innerHTML!==h)$('an').innerHTML=h}
+/* What an app saved waits a moment here, so typing doesn't mean a save for every letter. */
+let kept=null,keptT=0,sending=Promise.resolve();
+function flush(){clearTimeout(keptT);const k=kept;kept=null;if(k)sending=sending.then(async()=>{let r;try{r=await(await call('/api/app-save?app='+encodeURIComponent(k.id),{method:'POST',body:JSON.stringify(k.data)})).json()}catch{r={error:'I couldn’t save what you did in that app.'}}if(r.error)tell('',r.error)});return sending}
+addEventListener('message',e=>{const a=S.app,m=e.data;if(!a||e.source!==a.frame.contentWindow||!m||S.locked)return;
+ if(m.agentos==='save'&&m.data&&typeof m.data==='object'){if(kept&&kept.id!==a.id)flush();kept={id:a.id,data:m.data};clearTimeout(keptT);keptT=setTimeout(flush,400)}
+ else if(m.agentos==='want'&&typeof m.host==='string'&&/^[a-z0-9.-]{3,199}$/.test(m.host)&&!a.want&&!a.no.has(m.host)&&!a.net.includes(m.host)&&a.no.size<5){a.want=m.host;notice()}});
+addEventListener('message',e=>{const m=e.data;if(m?.agentos==='ran'&&e.source===S.app?.frame.contentWindow)return waits.get(m.id)?.({bad:String(m.bad??'').slice(0,200),said:String(m.said??'').slice(0,600)});if(m?.agentos!=='seen'||e.source!==S.app?.frame.contentWindow)return;const w=x=>String(x??'').slice(0,80);
+ waits.get(m.id)?.({bad:w(m.bad),text:String(m.text??'').slice(0,1500),controls:(Array.isArray(m.controls)?m.controls:[]).slice(0,80).map(c=>({n:+c.n,kind:w(c.kind),label:w(c.label),...'on' in c&&{on:!!c.on},...'value' in c&&{value:w(c.value)},...Array.isArray(c.choices)&&{choices:c.choices.slice(0,30).map(w)}}))})});
+addEventListener('pagehide',()=>{flush()});
+/* An app someone is using, or watching being built, picks up changes when its agent finishes. */
+let wasBusy=null;
+function appNews(){const now=new Map(S.agents.map(a=>[a.id,busy(a)])),was=wasBusy;wasBusy=now;if(!was)return;
+ if(S.fresh&&!S.apps.some(a=>a.id===S.fresh))S.fresh=null;
+ for(const g of S.agents)if(was.get(g.id)&&!busy(g)&&S.apps.some(a=>a.id===g.project)){if(S.app?.id===g.project)openApp(S.app,true);else if(g.state==='done')S.fresh=g.project}
+ if(S.app&&!S.apps.some(a=>a.id===S.app.id)){kept=null;closeApp()}}
+SHEETS.apps={title:'Apps',message:k=>k.note||'',body:k=>(S.apps.map((a,i)=>`<div class="mine"><button class="net" id="ap-${i}" data-do="appgo ${i}"><b>${esc(a.name)}</b><span class="dim">${a.net.length?'Uses '+esc(a.net.join(', ')):'Offline'}</span></button>${B('appmore '+i,'More')}</div>${k.pick===a.id?`<div class="row" style="padding:10px 0">${B('appchange '+i,'Change it')}${a.net.length?B('appblock '+i,'Take it offline'):''}${B('appgone '+i,k.sure===a.id?'Yes, remove it':'Remove')}</div>`:''}`).join('')||'<p>You haven’t made any yet.</p>')
+ +`<div class="row" style="margin-top:16px">${B('appmake','Make an app','pri')}${B('web','Web browser')}</div>`};
+SHEETS.settings={title:'Settings',message:()=>'',body:()=>{const g=(d,t,v='')=>`<button class="net" id="se-${d}" data-do="${d}"><b>${t}</b><span class="dim">${esc(v)}</span></button>`;
+ return g('file','Look',S.conf.background)+g('mainai','Main AI',S.main==='claude'?'Claude':'Built-in')+g('wifi','Wi-Fi',S.wifi.name||'Not connected')+g('bt','Bluetooth')+g('sound','Sound')+g('talk','Spoken replies',SPEAK.on?'On':'Off')+g('ear','Mic always on',EAR.keep?'On':'Off')+g('lock','Password',S.lock?.on?'Set':'None')+g('people','People',S.lock?.people?.length>1?S.lock.people.length+' people':'Just you')
+ +`<div class="row" style="margin-top:16px">${B('power restart','Restart')}${B('power off','Shut down')}</div>`}};
+const spell=s=>s<3600?Math.max(1,Math.round(s/60))+' min':s<172800?Math.round(s/3600)+' hours':Math.round(s/86400)+' days';
+SHEETS.activity={title:'Activity',message:k=>k.note||(k.a?'':'Checking…'),body:k=>{const a=k.a;if(!a)return '';const mb=m=>m==null?'':m>=1000?(m/1000).toFixed(1)+' GB':m+' MB',on=by('run','need');
+ return `<dl class="facts">${[['Processor',a.busy==null?null:a.busy+'%'],['Memory free',a.free==null?null:`${a.free} of ${a.total} GB`],['Storage free',a.disk?`${a.disk[0]} of ${a.disk[1]} GB`:null],['Temperature',S.system.temp==null?null:S.system.temp+'°C'],['On for',a.up==null?null:spell(a.up)]].filter(x=>x[1]).map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl><h4>Agents working</h4>`
+ +(on.map(g=>`<div class="mine"><div style="flex:1"><b>${esc(g.name)}</b><br><span class="dim">${[g.by,say1(g),mb(a.rows.find(r=>r.name===g.name)?.mb)].filter(Boolean).map(esc).join(', ')}</span></div>${B('acstop '+g.id,k.sure===g.id?'Yes, stop':'Stop')}</div>`).join('')||'<p>None</p>')
+ +`<h4>Memory used by</h4>${a.rows.filter(r=>r.mb!=null&&!on.some(g=>g.name===r.name)).map(r=>`<div class="row" style="justify-content:space-between;min-height:36px"><span>${esc(r.name)}</span><span class="dim">${mb(r.mb)}</span></div>`).join('')}`}};
+async function openActivity(){openSheet('activity');const k=S.sheet;while(S.sheet===k&&!S.locked){const r=await send('system.activity');if(S.sheet!==k)return;k.note=r.error||'';if(r.activity)k.a=r.activity;draw();await new Promise(r=>setTimeout(r,2500))}}
+/* ---- the web: Firefox on the Pi's own monitor, or a new tab in the browser you're using ---- */
+const webAt=t=>{t=t.trim().replace(/[.!?]+$/,'').replace(/ dot /gi,'.');return /^https?:\/\/\S+$/i.test(t)?t:/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(t)?'https://'+t:'https://duckduckgo.com/?q='+encodeURIComponent(t)};
+async function openWeb(t=''){const url=t?webAt(t):'https://duckduckgo.com/';
+ if(kiosk)return run('web.open',{url});
+ const name=t&&!url.includes('duckduckgo.com/?q=')?new URL(url).hostname:t?`a search for “${t}”`:'a new tab',go=()=>{const w=window.open(url,'_blank');if(w)w.opener=null;tell('web.open',w?`Opened ${name} in your browser.`:'Your browser blocked the new tab. Allow pop-ups for this page, then try again.')};
+ if(navigator.userActivation?.isActive)return go();
+ // Browsers only allow a new tab after a click.
+ tell('web.open',`Click to open ${name}.`,{verb:'open it',act:{go}})}
+const appAct={apps:()=>openSheet('apps'),settings:()=>openSheet('settings'),activity:()=>{openActivity()},web:async()=>{S.sheet=null;S.bar=S.used=true;await openWeb()},
+ appgo:i=>openApp(S.apps[+i]),appopen:id=>{const a=S.apps.find(a=>a.id===get(id)?.project);return a&&openApp(a)},appnew:()=>{const a=S.apps.find(a=>a.id===S.fresh);S.fresh=null;return a&&openApp(a)},applater:()=>{S.fresh=null},appclose:closeApp,
+ appmore:i=>{const k=S.sheet,a=S.apps[+i];k.sure=null;k.note='';k.pick=k.pick===a.id?null:a.id},appchange:i=>startWith(`In ${S.apps[+i].name}, `),appedit:()=>startWith(`In ${S.app.name}, `),appmake:()=>startWith('Build me an app that '),
+ appblock:async i=>{const r=await send('app.block',{app:S.apps[+i].id});if(S.sheet)S.sheet.note=r.error||r.text;await poll()},
+ appgone:async i=>{const k=S.sheet,a=S.apps[+i];if(k.sure!==a.id){k.sure=a.id;k.note=`Remove ${a.name}? It goes to the trash with everything it saved.`;return}k.sure=k.pick=null;const r=await send('app.remove',{app:a.id,confirmed:true});k.note=r.error||r.text;await poll()},
+ siteyes:async()=>{const a=S.app,site=a.want,r=await send('app.allow',{app:a.id,site});if(S.app!==a)return;a.want=null;if(r.error){a.no.add(site);notice();return tell('',r.error)}return openApp(a,true)},siteno:()=>{S.app.no.add(S.app.want);S.app.want=null;notice()},
+ power:w=>{S.sheet=null;S.bar=S.used=true;return run('system.'+w)},acstop:async id=>{const k=S.sheet;if(k.sure!==id){k.sure=id;return}k.sure=null;const r=await send('agent.stop',{agent:id,confirmed:true});k.note=r.error||r.text;await poll()}};
+function startWith(t){S.sheet=null;S.heard=null;openBar();$('say').value=t;setTimeout(()=>{const e=$('say');e.focus();e.setSelectionRange(t.length,t.length)})}
 async function setMain(name){const was=S.main||'local',r=await send('model.main',{name});if(!r.error){S.since=[];last(()=>setMain(was))}await poll();
  if(S.sheet?.kind==='main'){S.sheet.note=r.error||r.text;return}
  tell('model.main '+name,r.error||r.text+(name==='claude'?' What you say now goes to Anthropic'+(EAR.keep?', including anything else the mic picks up.':'.'):''))}
@@ -422,10 +548,10 @@ $('lf').addEventListener('submit',async e=>{e.preventDefault();if($('lg').disabl
  catch{$('lm').textContent='Can’t reach the Pi. Try again.'}$('lg').disabled=false;if(S.locked)drawLock(),$('lp').focus()});
 /* ---- talking to the Pi ---- */
 let touched=Date.now();for(const e of ['pointerdown','keydown','wheel','touchstart'])addEventListener(e,()=>{touched=Date.now()},{capture:true,passive:true});
-const head=x=>({'X-Agentos':'1','X-Key':localStorage.key||'','X-Active':Date.now()-touched<6000?'1':'0',...x});
+const head=x=>({'X-Agentos':'1','X-Key':localStorage.key||'','X-Active':Date.now()-touched<6000||S.app&&navigator.userActivation?.isActive||kiosk&&S.web?'1':'0',...x});
 function shut(b){PEND=LAST=null;turn++;EAR.cap='';$('cm').textContent=$('cname').value='';const how=b.setup?'setup':'lock',P=b.people||[],same=JSON.stringify(P)===JSON.stringify(S.people);S.people=P;if(S.locked===how){if(!same)drawLock();return}who=null;confText=null;
  // Someone alone here without a password goes straight in.
- const free=!b.setup&&P.length===1&&!P[0].locked;Object.assign(S,{locked:how,agents:[],log:[],sheet:null,panel:false,crew:false,team:[],main:'',since:[],thinking:false,bar:false,heard:null,diff:null,open:null,past:[]});hush();window.speechSynthesis?.cancel();SPEAK.seen=null;$('say').value='';$('file').hidden=true;$('conf').value='';draw();if(free)$('lf').requestSubmit();else $(how==='setup'?'ln':'lp').focus()}
+ const free=!b.setup&&P.length===1&&!P[0].locked;if(S.app){kept=null;S.app=null;$('af').replaceChildren();$('app').hidden=true;notice()}wasBusy=null;Object.assign(S,{locked:how,apps:[],fresh:null,agents:[],log:[],sheet:null,panel:false,crew:false,team:[],main:'',since:[],thinking:false,bar:false,heard:null,diff:null,open:null,past:[]});hush();window.speechSynthesis?.cancel();SPEAK.seen=null;$('say').value='';$('file').hidden=true;$('conf').value='';draw();if(free)$('lf').requestSubmit();else $(how==='setup'?'ln':'lp').focus()}
 async function call(u,o={}){const k=localStorage.key,r=await fetch(u,{...o,headers:head(o.headers)});
  // An answer meant for whoever was here before is thrown away.
  if(k!==localStorage.key)throw 0;if(r.status===401){const b=await r.json();if(!rekey&&k===localStorage.key)shut(b);throw 0}return r}
@@ -438,7 +564,7 @@ async function run(cmd,args={},label=cmd){
  await poll();return r}
 let confText=null,polling=null;
 function poll(){return polling??=(async()=>{
- try{const r=await call('/api/state');if(!r.ok)throw 0;const k=localStorage.key,s=await r.json();if(k!==localStorage.key)throw 0;S.locked=false;S.lock=s.lock;S.agents=s.agents;S.log=s.log;S.team=s.team||[];S.main=s.main||'';S.ais=s.ais||[];S.system=s.system;news();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
+ try{const r=await call('/api/state');if(!r.ok)throw 0;const k=localStorage.key,s=await r.json();if(k!==localStorage.key)throw 0;S.locked=false;S.lock=s.lock;S.agents=s.agents;S.apps=s.apps||[];S.web=!!s.web;S.log=s.log;S.team=s.team||[];S.main=s.main||'';S.ais=s.ais||[];S.system=s.system;news();appNews();S.wifi=s.wifi||{};S.bt=s.bluetooth||{};btDone();S.lost=false;
   if(s.conf!==confText&&$('file').hidden&&!saving){confText=localStorage.look=s.conf;S.conf=read(s.conf).c;paint()}}
  catch{S.lost=!S.locked}
  polling=null;draw()})()}
@@ -460,7 +586,7 @@ function restyle(l,smart){
  if((m=l.match(/\bpanel\b.*\b(left|right)\b/))){look({panel:m[1]},`The panel now opens from the ${m[1]}.`);return 1}
  if((m=l.match(/\bbar\b.*\b(top|bottom|center|middle)\b/))){const b=m[1]==='middle'?'center':m[1];look({bar:b},`The bar now opens at the ${b}.`);return 1}
  if(/\bglass\b|see.?through|transparen/.test(l)){const g=Math.min(100,Math.max(50,c.glass+(/dark|solid|less (see|trans)/.test(l)?16:-12)));look({glass:g},g>c.glass?'The glass is more solid.':'The glass is clearer.');return 1}
- if(/\b(background|wallpaper)\b/.test(l)){if(WALL[last]||isColor(last))look({background:last},`Background changed to ${last}.`);else if(smart)return 0;else tell('','I can use dusk, night, mist, or any color name.');return 1}
+ if(/\b(background|wallpaper)\b/.test(l)){const b=Object.keys(WALL).find(k=>new RegExp('\\b'+k+'\\b').test(l))||(/^(background|wallpaper)$/.test(last)?l.split(/\s+/).at(-2):last);if(WALL[b]||isColor(b))look({background:b},`Background changed to ${b}.`);else if(smart)return 0;else tell('','I can use dusk, night, mist, or any color name.');return 1}
  if(/\b(accent|buttons?)\b/.test(l)&&isColor(last)){look({accent:last},`Main buttons are now ${last}.`);return 1}
  if(/^(please )?(show|hide|add|remove|turn (on|off))\b.*\bclock\b[.!]?$/.test(l)){const on=!/hide|remove|off/.test(l);look({clock:on?'on':'off'},on?'Clock is on.':'Clock is off.');return 1}
  if((m=l.match(/\btext\b.*\b(bigger|larger|smaller)\b/))){look({text:Math.min(22,Math.max(14,c.text+(m[1]==='smaller'?-2:2)))},`Text is ${m[1]}.`);return 1}
@@ -521,11 +647,25 @@ async function hear(t){if(S.locked)return;
  {const m=t.match(/^(?:add|make|create|set up) (?:me )?(?:a |an |another )?(?:new )?(?:(claude|open ?ai|google|grok) )?agent (?:called|named) ([\p{L}\p{N}' -]{1,20}?)(?: (?:using|with|on|that uses) (claude|open ?ai|google|grok))?[.!?]*$/iu);
   if(m){const r=await run('team.add',{name:m[2],ai:(m[1]||m[3]||'claude').toLowerCase().replace(' ','')});if(!r.error)last(()=>{const x=S.team.find(x=>x.name.toLowerCase()===m[2].toLowerCase());return x?run('team.remove',{agent:x.id}):tell('','Okay.')});return}}
  if(/^undo( (that|it|this|the last (one|change)))?[.!]?$/.test(l)&&wasLook&&S.past.length)return unlook();
- if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)\b[.!?]?$|^wi-?fi$/.test(l))return openWifi();
+ if(/^(please )?(connect|join|change|switch|set ?up|choose|pick|show|open)\b.*\b(wi-?fi|networks?)( settings)?[.!?]?$|^wi-?fi$/.test(l))return openWifi();
  if(/^(please )?(turn|switch) (on|off) (the )?(voice|spoken replies|talking)|^(stop talking|be quiet)\b/.test(l)){const on=/ on /.test(l);SPEAK.on=on;localStorage.speak=on?'on':'off';window.speechSynthesis?.cancel();return tell('',on?'I’ll talk back from now on.':'I’ll stay quiet.')}
- if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)\b[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?[.!?]?$/.test(l))return openBt();
- if(/^(please )?((open|show|browse|see|find|view|list)\b.*\b(files?|folders?)|files|(open |show )?(the )?trash)[.!?]?$/.test(l)&&!/(settings|config|conf|text) ?file/.test(l)){await openFiles(a?.project||'');if(/trash/.test(l))await fileBin();return}
- if(/^(please )?lock( (it|up|the |this |my )?( ?(screen|computer|pi|system))?)?( now)?[.!]?$/.test(l))return lockNow();
+ if(/^(please )?(connect|pair|add|set ?up|open|show|find|search for|choose)\b.*\b(blue ?tooth|headphones|headset|earbuds|airpods|speakers?|keyboard|mouse)( devices| settings)?[.!?]?$|^blue ?tooth[.!?]?$/.test(l)&&!/\b(quiz|agent|game|app)\b/.test(l)&&!/^(open|show|choose) (the )?speakers?( settings)?[.!?]?$/.test(l)&&(S.main!=='claude'||/blue ?tooth/.test(l)))return openBt();
+ if(/^(please )?((open|show|browse|see|find|view|list)\b.*\b(files?|folders?)|files|(open |show )?(the )?trash)[.!?]?$/.test(l)&&!/(settings|config|conf|text) ?file/.test(l)&&(S.main!=='claude'||a||/^(please )?((open|show|browse|see|view|list) )?(me )?(all )?(the |my )?(files?|folders?|trash)[.!?]?$/.test(l))){await openFiles(a?.project||'');if(/trash/.test(l))await fileBin();return}
+ {const v=l.replace(/[.!?]+$/,'').replace(/^(please |can you |could you )+/,'');let m;
+  if(/^((open|show|see|list)( me)?( all)?( the| my)? )?(apps|app list|applications|programs)$|^what apps (do i have|are there)$/.test(v))return openSheet('apps');
+  if(/^((open|show)( me)?( the| my)? )?(settings|system settings|preferences)$/.test(v))return openSheet('settings');
+  if(/^((open|show)( me)?( the)? )?(activity|activity (monitor|view)|task manager|system monitor)$|^what.?s using (the |my |up )*(memory|processor|cpu)$/.test(v)&&!(S.main==='claude'&&/^what/.test(v))){openActivity();return}
+  if(/^(close|quit|exit|leave)( (it|this|that|the app|this app|the window|this window))?$|^(go )?(back )?(to )?(the )?home( screen)?$/.test(v)){if(S.sheet){closeSheet();return}if(S.app){closeApp();S.bar=false;S.heard=null;return}if(/^(close|quit|exit)/.test(v))return tell('','Nothing is open.');S.panel=S.crew=S.bar=false;return}
+  // Two requests in one sentence need Claude, or the second half would be lost.
+  const one=n=>S.main==='claude'&&/,| (and|then) /.test(n)?null:findApp(n);
+  if(m=v.match(/^(?:close|quit|exit) (.+)$/)){const x=one(m[1]);if(x&&S.app?.id===x.id){closeApp();S.bar=false;S.heard=null;return}if(x)return tell('',x.name+' isn’t open.')}
+  if(m=v.match(/^(open|launch|run|start|play|use|pull up|bring up|switch to|go to|show)(?: me)? (?:up )?(.+)$/)){const x=one(m[2]);if(x&&S.app?.id===x.id&&!(S.main==='claude'&&/^(start|run|play|use)$/.test(m[1]))){S.bar=false;S.heard=null;return}
+   if(x&&(m[1]!=='show'||plain(m[2])===plain(x.name))&&!(S.main==='claude'&&(m[1]==='start'||S.app?.id===x.id)))return openApp(x)}
+  if(m=v.match(/^(?:remove|delete|uninstall|trash) (.+)$/)){const x=one(m[1]);if(x&&!helper)return run('app.remove',{app:x.id},'app.remove')}
+  if(/^(open|start|launch|show)( me)?( the| a| my)? (web ?browser|browser|internet|web|firefox)$/.test(v))return openWeb();
+  if(m=t.match(/^(?:please |can you |could you )*(?:search|look)(?: up)?(?: on)? (?:the web|the internet|online|google) for (.+)$/i)||t.match(/^google (.+)$/i))return openWeb(m[1].replace(/[.!?]+$/,''));
+  if(m=t.match(/^(?:please |can you |could you )*(?:open|go to|visit|show me|pull up) ((?:https?:\/\/)?[\w-]+(?:(?:\.| dot )[\w-]+)*(?:\.| dot )[a-z]{2,}(?:\/\S*)?)[.!?]*$/i))if(!/\.(conf|txt|html|js|py|css|json|md)$/i.test(m[1]))return openWeb(m[1])}
+ if(/^(please )?lock( (it|up|the |the |this |my )?( ?(screen|computer|pi|system))?)?( now)?[.!]?$/.test(l))return lockNow();
  if(/^(please )?(switch|change) (user|person|people|account|profile)s?[.!]?$|^(please )?(log|sign) (me )?out[.!]?$/.test(l))return S.lock?.people.length>1?lockNow():openSheet('people');
  if(/^(please )?((open|show|manage|see|list) (me )?(the )?(people|users|accounts)|(add|create|make|remove|delete) (a |an |another |new |a new )*(user|person|account)|people|users)( settings)?[.?!]?$/.test(l))return openSheet('people')
  if(/^(please )?(open|show|set( up)?|change|add|turn (on|off)|remove|make)\b.*\b(pin|password|passcode|lock( screen| settings)?)[.!?]?$/.test(l)&&!a&&!/wi-?fi/.test(l))return openSheet('lock');
@@ -541,11 +681,13 @@ async function hear(t){if(S.locked)return;
  {const v=l.replace(/[.!?]+$/,''),named=v.match(/\b(claude|cloud|claud|clod|open ?ai|google|grok|built.?in|local|base|small)\b/)?.[1];
   if(named&&!/background|wallpaper|button|glass|panel|clock|layout|agent/.test(v)&&(/^(switch|change|set|make|use|go back|put)\b.*\b(model|ai|brain|assistant)\b/.test(v)||/^(switch|change|go back|talk|let me talk)( me)?( back| over)? (to|with) (the )?(claude|cloud|open ?ai|google|grok|built.?in|local|base)\b/.test(v)))return setMain(/^cl/.test(named)?'claude':/built|local|base|small/.test(named)?'local':named.replace(' ',''));
   if(/^(what|which|who) .*\b(main )?(model|ai)\b.*\b(using|use|talking|on|this|main)\b|^who am i talking to$|^(open|show|change|choose) (the )?main (model|ai)$/.test(v))return openSheet('main')}
+ if(/^(please )?(start|begin) (a )?(new|fresh) (conversation|chat)[.!]?$|^(please )?(start (over|fresh)|forget (this|our|the) (conversation|chat))[.!]?$/.test(l)&&S.main==='claude'){S.since=[];return run('talk.fresh')}
  // Claude can do better than the fixed phrases with anything longer or unusual.
  const smart=S.main==='claude';
  if(!(smart&&l.split(/\s+/).length>7)&&restyle(l,smart))return;
  if(/^(please )?(restart|reboot)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.restart');
  if(/^(please )?(shut ?down|power off|turn off)( (the |this |my )?(pi|computer|system|machine))?[.!]?$/.test(l))return run('system.off');
+ if(smart&&S.app&&/^(stop|cancel|pause)\b/.test(l)&&!(a?busy(a):on.length))return chat(t);
  if(/^(undo|revert)\b/.test(l)){const x=a||S.agents.find(x=>!busy(x)&&x.files.length&&!x.undone);return x?run('changes.undo',{agent:x.id},'changes.undo '+named(x)):tell('','There’s nothing to undo.')}
  if(/^(stop|cancel|pause)\b/.test(l)){const x=a||(on.length===1&&on[0]);return x?run('agent.stop',{agent:x.id},'agent.stop '+named(x)):tell('',on.length?'Which agent? '+on.map(r=>r.name).join(' or ')+'.':'No agents are working.')}
  if(/^(never|always|don.?t) (let|allow)\b/.test(l)){const k=/internet|online|web/.test(l)?'net':/command/.test(l)?'run':/file/.test(l)?'write':null;return a&&k?run('permission.set',{agent:a.id,area:k,level:l[0]==='a'?'yes':'no'},'permission.set '+named(a)):tell('','Say which agent, and whether you mean files, commands or the internet.')}
@@ -558,7 +700,8 @@ async function hear(t){if(S.locked)return;
   if(m&&m[1].split(' ').length>1){const x=S.ais.find(x=>x.id===helper.ai);if(x&&!x.ready)return tell('',`${helper.name} uses ${x.name}, which isn’t connected yet. Only Claude works today.`);
    const task=m[1].replace(/^(please|to|can you|could you) /i,'');return begin({task,helper:helper.id},`agent.start agent="${helper.name}"`)}}
  let task=t.replace(/^(please )?(start|run) an agent (that|to|on|for) /i,''),same;
- for(const x of S.agents){const m=t.match(new RegExp('^(in|on|for) (the |my )?'+x.name.replace(/[^\w ]/g,'.')+'[,: ]+(.+)','i'));if(m){same=x;task=m[3];break}}
+ if(S.app&&(same=S.agents.find(x=>x.project===S.app.id))&&/^(change|make|add|fix|remove|let|give|put|move|turn) /.test(l)&&/\b(it|this|this app|the app)\b/.test(l));else same=null;
+ if(!same)for(const x of S.agents){const m=t.match(new RegExp('^(in|on|for) (the |my )?'+x.name.replace(/[^\w ]/g,'.')+'[,: ]+(.+)','i'));if(m){same=x;task=m[3];break}}
  if(!same&&task===t&&!/^((please|can you|could you|i want you to) )*(build|write|create|code|fix|research|make (me )?an?)\b/.test(l))return guess(t);
  return begin(same?{task,agent:same.id}:{task},'agent.start'+(same?` project="${same.name}"`:''))}
 const answer=async(id,reply)=>{const a=get(id);if(!a?.q)return;const r=await send('agent.answer',{agent:id,reply,title:a.q.title,why:a.q.why});if(r.error)tell('',r.error);else if(!S.bar&&!spoken)S.heard=null;else tell('agent.answer '+named(a),r.text);await poll()};
@@ -571,7 +714,7 @@ const act={
  mainai:()=>openSheet('main'),main:setMain,
  mic:listen,talk:()=>{SPEAK.on=!SPEAK.on;localStorage.speak=SPEAK.on?'on':'off';window.speechSynthesis?.cancel();speak('Spoken replies are on.')},
  sound:c=>c?soundDo('sound.set',{change:c}):openSound(),chime:()=>soundDo('sound.test'),speaker:i=>soundDo('sound.output',{id:S.sheet.s.outputs[+i].id}),
- ...fileAct,lock:()=>openSheet('lock'),locknow:lockNow,people:()=>openSheet('people'),pgone:async id=>{const k=S.sheet;if(k.sure!==id){k.sure=id;k.note='Remove '+S.lock.people.find(p=>p.id===id)?.name+'? They won’t be able to sign in. Their files are put aside, not deleted.';return}k.sure=null;return lockDo('user.remove',{id,confirmed:true})},lockoff:()=>{const now=$('l0').value;if(!now){S.sheet.note='Type your current PIN or password first.';$('l0').focus();return}return lockDo('lock.off',{now})},files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
+ ...fileAct,...appAct,lock:()=>openSheet('lock'),locknow:lockNow,people:()=>openSheet('people'),pgone:async id=>{const k=S.sheet;if(k.sure!==id){k.sure=id;k.note='Remove '+S.lock.people.find(p=>p.id===id)?.name+'? They won’t be able to sign in. Their files are put aside, not deleted.';return}k.sure=null;return lockDo('user.remove',{id,confirmed:true})},lockoff:()=>{const now=$('l0').value;if(!now){S.sheet.note='Type your current PIN or password first.';$('l0').focus();return}return lockDo('lock.off',{now})},files:()=>openFiles(),bt:openBt,btlook:()=>{btList(true)},dev:i=>{const k=S.sheet,d=k.list[+i];k.error='';k.pick=k.pick===d.id?null:d.id},
  btdo:async w=>{const k=S.sheet,r=await send('bluetooth.'+w,{id:k.pick});k.error=r.error||'';if(!r.error){k.asked=true;k.pick=null}await poll()},
  wifi:openWifi,scan,closesheet:closeSheet,net:i=>{const k=S.sheet;i=+i;if(k.nets[i].now&&!S.wifi.busy){k.error='You’re already on this network.';return}k.error='';k.pick=k.pick===i?null:i;draw();$('wp')?.focus()},
  yes:id=>answer(id,'yes'),job:id=>answer(id,'job'),no:id=>answer(id,'no'),stop:id=>ask('agent.stop',id),undo:id=>ask('changes.undo',id),

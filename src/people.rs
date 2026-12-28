@@ -22,7 +22,9 @@ impl Person { pub fn locked(&self) -> bool { self.secret.is_some() } }
 
 pub struct Ticket { pub who: String, pub path: String, pub view: bool, made: Instant }
 #[derive(Default)]
-struct Inner { open: HashMap<String, (String, Instant)>, fails: HashMap<String, (u32, Option<Instant>)>, tickets: HashMap<String, Ticket> }
+struct Inner { open: HashMap<String, (String, Instant)>, fails: HashMap<String, (u32, Option<Instant>)>, tickets: HashMap<String, Ticket>,
+    /// Open apps: who opened it, and which one. They last until that person locks.
+    apps: HashMap<String, (String, String)> }
 pub struct People { path: PathBuf, inner: Mutex<Inner> }
 
 fn random(n: usize) -> Result<Vec<u8>, String> {
@@ -94,7 +96,7 @@ impl People {
         g.open.insert(k.clone(), (id.into(), Instant::now()));
         Ok(k)
     }
-    fn shut(g: &mut Inner, id: &str) { g.open.retain(|_, o| o.0 != id); g.tickets.retain(|_, t| t.who != id); }
+    fn shut(g: &mut Inner, id: &str) { g.open.retain(|_, o| o.0 != id); g.tickets.retain(|_, t| t.who != id); g.apps.retain(|_, a| a.0 != id); }
 
     pub fn unlock(&self, id: &str, text: &str) -> Result<String, String> {
         let mut g = self.guard();
@@ -107,7 +109,11 @@ impl People {
         let mut g = self.guard();
         let o = g.open.get_mut(k)?;
         let p = all.into_iter().find(|p| p.id == o.0)?;
-        if p.idle > 0 && o.1.elapsed() > Duration::from_secs(p.idle as u64 * 60) { g.open.remove(k); return None; }
+        if p.idle > 0 && o.1.elapsed() > Duration::from_secs(p.idle as u64 * 60) {
+            g.open.remove(k);
+            if !g.open.values().any(|o| o.0 == p.id) { Self::shut(&mut g, &p.id); }
+            return None;
+        }
         if active { o.1 = Instant::now(); }
         Some(p)
     }
@@ -174,6 +180,16 @@ impl People {
         self.guard().tickets.get(k).filter(|t| t.made.elapsed() < Duration::from_secs(60)).map(|t| (t.who.clone(), t.path.clone(), t.view))
     }
 
+    /// An address for one app's files. The app never learns the person's own key.
+    pub fn app_ticket(&self, who: &str, app: &str) -> Result<String, String> {
+        let k = key()?;
+        let mut g = self.guard();
+        if g.apps.len() > 200 { g.apps.clear(); }
+        g.apps.insert(k.clone(), (who.into(), app.into()));
+        Ok(k)
+    }
+    pub fn app_of(&self, k: &str) -> Option<(String, String)> { self.guard().apps.get(k).cloned() }
+
     /// For someone who forgot their password. No name means the owner.
     pub fn reset(&self, name: Option<&str>) -> Result<String, String> {
         if self.fresh() { return Ok("Nobody is set up yet, so there's nothing to reset.".into()); }
@@ -226,7 +242,10 @@ mod tests {
         assert!(l.unlock(&id, "two").unwrap_err().contains("Too many") && l.unlock(OWNER, "one").is_ok());
         let t = l.ticket(&id, "x".into(), true).unwrap();
         assert_eq!(l.redeem(&t).unwrap().0, id);
+        let app = l.app_ticket(&id, "timer").unwrap();
+        assert_eq!(l.app_of(&app), Some((id.clone(), "timer".into())));
         l.lock(&id);
+        assert!(l.app_of(&app).is_none());
         assert!(l.check(&b, true).is_none() && l.redeem(&t).is_none() && l.check(&a, true).is_some());
         l.reset(Some("alex")).unwrap();
         assert!(l.remove(OWNER).is_err());

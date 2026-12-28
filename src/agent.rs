@@ -15,13 +15,25 @@ Use the file tools to change files, and shell commands only when needed, because
 Commands start in the project folder each time, see only that folder and system programs, and have no internet. \
 If a command truly needs the internet, start it with the word online, like: online pip download x. \
 Anything installed must go inside the project, for example in a Python venv, because the home folder is wiped after each command. \
+When asked for an app, a game or a tool to use, make it a web app: put index.html at the top of the project, with any scripts, styles and pictures as files beside it. \
+The person then opens it by name on their screen, in a frame about 1200 by 700 but sometimes as small as a phone. \
+It must work with no internet, so no CDNs, web fonts or outside libraries. localStorage works there, up to 1 MB, so use it to remember things. \
+alert, confirm, prompt, pop-up windows, downloads, the camera and the microphone don't work there, so ask and answer inside the page. \
+Only if the app needs live information, use fetch with an https address that allows any website and needs no key. The person is asked to allow each site when the app first uses it, so show a clear message until it works. \
+The person mostly talks to a main AI, which works the app for them, so build every app for it too. List everything the app can do in app.json beside index.html, like \
+{\"commands\":[{\"name\":\"start\",\"about\":\"Start a countdown\",\"takes\":{\"seconds\":\"whole number, 1 or more\"}},{\"name\":\"left\",\"about\":\"Say how much time is left\"}]}. \
+In the page's script, when it loads, connect each one with agentos.on('start', ({seconds}) => { ...; return 'Timer set for 30 seconds.' }). \
+A command does the whole job in one step, takes plain values, checks them, updates the page the same way the buttons do, and returns a short sentence that is read aloud, or throws an Error with a clear message. \
+Cover both doing things and asking about them, and use at most 20. agentos only exists there, so test for it with window.agentos. When you change an app, keep its commands up to date, and add them if it has none. \
+Use real buttons and inputs with clear labels too. \
+Make it look good on its own, with large, readable controls that work by mouse, touch and keyboard. Don't tell them to open a file or start a server: they just say open and its name. \
 Finish with one or two short plain sentences saying what you made and how to use it.";
 
 /// Without this, Claude Code runs commands it thinks are harmless without asking.
 const ASK_EVERYTHING: &str = r#"{"permissions":{"ask":["Bash","Read","Write","Edit","NotebookEdit","Glob","Grep","WebFetch","WebSearch"]}}"#;
 
 /// Each agent gets its own systemd scope, which holds everything it starts.
-fn scope(app: &App, id: &str) -> String { format!("agentos-agent-{}-{id}.scope", app.who) }
+pub fn scope(app: &App, id: &str) -> String { format!("agentos-agent-{}-{id}.scope", app.who) }
 
 pub fn kill_scope(name: &str) {
     let _ = Command::new("systemctl").args(["--user", "kill", "--signal=KILL", name]).stderr(Stdio::null()).status();

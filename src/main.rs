@@ -1,5 +1,7 @@
 //! agentos: one list of commands that the screen, and later your voice, both use.
+mod activity;
 mod agent;
+mod apps;
 mod bluetooth;
 mod files;
 mod local;
@@ -10,6 +12,7 @@ mod talk;
 mod undo;
 mod voice;
 mod wall;
+mod web;
 mod wifi;
 
 use serde::{Deserialize, Serialize};
@@ -64,7 +67,9 @@ impl Agent { pub fn active(&self) -> bool { self.state == "run" || self.state ==
 #[derive(Default, Serialize, Deserialize)]
 pub struct State { pub next: u32, pub agents: Vec<Agent>, pub log: Vec<String>, #[serde(default)] pub team: Vec<Helper>,
     /// Who you talk to: "claude", or empty for the built-in AI.
-    #[serde(default)] pub main: String }
+    #[serde(default)] pub main: String,
+    /// The websites each app may use.
+    #[serde(default)] pub allow: HashMap<String, Vec<String>> }
 impl State {
     pub fn get(&mut self, id: &str) -> Option<&mut Agent> { self.agents.iter_mut().find(|a| a.id == id) }
 }
@@ -90,6 +95,11 @@ impl App {
         }
     }
     pub fn files(&self) -> Result<files::Files, String> { files::Files::new(&self.projects, &self.data) }
+    /// Their apps, under the names their agents gave them.
+    pub fn apps(&self) -> Vec<apps::Found> {
+        let (names, allow) = { let s = self.lock(); (s.agents.iter().rev().map(|a| (a.project.clone(), a.name.clone())).collect(), s.allow.clone()) };
+        self.files().map(|f| apps::list(&f, &names, &allow)).unwrap_or_default()
+    }
     pub fn undo(&self, project: &str) -> Undo { Undo::new(&self.data.join("undo"), &self.projects.join(project)) }
 }
 
@@ -133,6 +143,8 @@ fn title(task: &str) -> String {
     while words.peek().is_some_and(|w| skip.contains(&w.to_lowercase().as_str())) { words.next(); }
     let mut words: Vec<&str> = words.take(3).collect();
     if let Some(end) = words.iter().position(|w| w.ends_with(['.', ',', ':', ';', '!', '?'])) { words.truncate(end + 1); }
+    // "weather app where I type a city" is a "weather app".
+    if let Some(i) = words.iter().skip(1).position(|w| ["where", "that", "which", "so", "when", "i", "it"].contains(&w.to_lowercase().as_str())) { words.truncate(i + 1); }
     let loose = ["in", "about", "with", "for", "that", "to", "of", "on", "and", "a", "an", "the", "using", "from"];
     while words.len() > 1 && loose.contains(&words[words.len() - 1].to_lowercase().as_str()) { words.pop(); }
     let name: String = words.join(" ").chars()
@@ -320,10 +332,17 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             *app.talk.lock().unwrap_or_else(|e| e.into_inner()) = None;
             say(if main.is_empty() { "You're talking to the built-in AI again. What you say stays on this computer, unless you start an agent." } else { "You're talking to Claude now. What do you want to do?" })
         }
+        "talk.fresh" => {
+            *app.talk.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            say("Okay, starting fresh. I've forgotten what we talked about.")
+        }
         "request.talk" => {
             let short = |t: &str, n: usize| t.chars().map(|c| if c.is_control() { ' ' } else { c }).take(n).collect::<String>();
             let text = short(&arg("text"), 1500);
             if text.is_empty() { return Err("I didn't catch that.".into()); }
+            let apps: Vec<Value> = app.apps().into_iter().take(40).map(|a| {
+                let c: serde_json::Map<String, Value> = a.commands.into_iter().map(|c| (c.name, if c.takes.is_empty() { json!(c.about) } else { json!([c.about, c.takes]) })).collect();
+                if c.is_empty() { json!({"name": a.name}) } else { json!({"name": a.name, "commands": c}) } }).collect();
             let notes = {
                 let s = app.lock();
                 if s.main != "claude" { return Err("Claude isn't your main AI right now.".into()); }
@@ -331,16 +350,65 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
                 let work: Vec<_> = s.agents.iter().take(8).map(|a| json!({"name": a.name, "by": a.by, "state": match a.state.as_str() { "run" => "working", "need" => "waiting for the person to answer", "stop" => "stopped", "fail" => "failed", _ => "finished" },
                     "task": short(&a.task, 160), "result": short(&a.result, 300), "files_changed": a.files.len(), "undone": a.undone})).collect();
                 let look: Vec<String> = fs::read_to_string(&app.conf).unwrap_or_default().lines().filter(|l| !l.trim_start().starts_with('#') && l.contains('=')).take(12).map(|l| short(l.split("  #").next().unwrap_or("").trim(), 40)).collect();
-                json!({"person": me.name, "time": short(&arg("now"), 40), "named_agents": team, "work_newest_first": work, "screen": look, "since_last_time": short(&arg("since"), 400)}).to_string()
+                json!({"person": me.name, "time": short(&arg("now"), 40), "named_agents": team, "work_newest_first": work, "apps": apps, "app_open_now": short(&arg("app"), 40), "app_shows": serde_json::from_str::<Value>(&short(&arg("view"), 14000)).unwrap_or(Value::Null), "found": serde_json::from_str::<Value>(&short(&arg("found"), 60000)).unwrap_or(Value::Null), "screen": look, "since_last_time": short(&arg("since"), 400)}).to_string()
             };
             let mut talk = app.talk.lock().unwrap_or_else(|e| e.into_inner());
-            talk::ask(&mut talk, &app.claude, &app.data, &notes, &text)
+            talk::ask(&mut talk, &app.claude, &app.data, &notes, &text, args["more"] == json!(true), (args["saw_file"] == json!(true), args["saw_web"] == json!(true)))
         }
         "project.list" => {
             let mut names: Vec<String> = fs::read_dir(&app.projects).map_err(|e| e.to_string())?.flatten()
                 .filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
             names.sort();
             say(if names.is_empty() { "No projects yet.".into() } else { format!("Your projects: {}.", names.join(", ")) })
+        }
+        "app.list" => {
+            let names: Vec<String> = app.apps().into_iter().map(|a| a.name).collect();
+            say(if names.is_empty() { "You have no apps yet. Ask for one, like: build me a timer app.".into() } else { format!("Your apps: {}.", names.join(", ")) })
+        }
+        "app.open" | "app.allow" | "app.block" | "app.remove" => {
+            let a = app.apps().into_iter().find(|a| a.id == arg("app")).ok_or("I can't find that app.")?;
+            match cmd {
+                "app.open" => {
+                    let ticket = house.people.app_ticket(&me.id, &a.id)?;
+                    if args["again"] != json!(true) { let mut s = app.lock(); note(&mut s, format!("app.open \"{}\"", a.name)); }
+                    Ok(json!({"text": format!("Opened {}.", a.name), "app": a, "ticket": ticket}))
+                }
+                "app.allow" => {
+                    let host = arg("site");
+                    if !apps::site(&host) { return Err("That site can't be allowed.".into()); }
+                    let mut s = app.lock();
+                    let l = s.allow.entry(a.id.clone()).or_default();
+                    if l.len() >= 20 { return Err("This app already uses as many sites as it can.".into()); }
+                    if !l.contains(&host) { l.push(host.clone()); }
+                    note(&mut s, format!("app.allow \"{}\" site={host}", a.name));
+                    say(format!("{} can now use {host}.", a.name))
+                }
+                "app.block" => {
+                    let mut s = app.lock();
+                    s.allow.remove(&a.id);
+                    note(&mut s, format!("app.block \"{}\"", a.name));
+                    say(format!("{} is offline again.", a.name))
+                }
+                _ => {
+                    if app.lock().agents.iter().any(|x| x.active() && x.project == a.id) { return Err(format!("An agent is working on {}. Stop it first.", a.name)); }
+                    if !sure { return Ok(json!({"text": format!("Remove {}? It goes to the trash with everything it saved, so you can put it back.", a.name), "confirm": "remove it"})); }
+                    app.files()?.trash(&a.id)?;
+                    let mut s = app.lock();
+                    s.allow.remove(&a.id);
+                    note(&mut s, format!("app.remove \"{}\"", a.name));
+                    say(format!("Removed {}. It's in the trash.", a.name))
+                }
+            }
+        }
+        "web.open" => {
+            web::open(&arg("url"), &app.data, &app.projects)?;
+            let mut s = app.lock();
+            note(&mut s, "web.open".into());
+            say("Opening the browser. Close its window to come back here.")
+        }
+        "system.activity" => {
+            let agents = app.lock().agents.iter().filter(|a| a.active()).map(|a| (a.name.clone(), agent::scope(app, &a.id))).collect();
+            Ok(json!({"activity": activity::now(agents, web::running())}))
         }
         "system.status" => {
             let v = system();
@@ -379,6 +447,7 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             let (items, hidden) = app.files()?.list(&path)?;
             Ok(json!({"items": items, "hidden": hidden}))
         }
+        "files.find" => Ok(json!({"found": app.files()?.find(&arg("name"))})),
         "files.read" => Ok(match app.files()?.read(&path)? {
             files::Seen::Text(t) => json!({"kind": "text", "content": t}),
             files::Seen::Picture => json!({"kind": "picture"}),
@@ -435,6 +504,7 @@ fn command(house: &House, me: &people::Person, app: &Arc<App>, cmd: &str, args: 
             if app.lock().agents.iter().any(|a| a.active() && a.project == project) { return Err("An agent is working in that project. Stop it first.".into()); }
             app.files()?.trash(&path)?;
             let mut s = app.lock();
+            if path.trim_matches('/') == project { s.allow.remove(&project); }
             note(&mut s, format!("files.trash \"{path}\""));
             say("Moved to the trash.")
         }
@@ -489,9 +559,31 @@ fn send_file(house: &House, r: Request, query: &str) {
         header("Content-Disposition", &format!("{}; filename*=UTF-8''{name}", if view { "inline" } else { "attachment" }))], f, Some(size as usize), None));
 }
 
+/// Sends one file of an open app, under rules that keep the app in its frame.
+fn send_app(house: &House, r: Request, rest: &str) {
+    let host = r.headers().iter().find(|h| h.field.equiv("Host")).map(|h| h.value.as_str().to_string()).unwrap_or_default();
+    let rest = rest.split(['?', '#']).next().unwrap_or("");
+    let (ticket, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let found = house.people.app_of(ticket).and_then(|(who, id)| {
+        let app = house.app(&who).ok()?;
+        let net = app.lock().allow.get(&id).cloned().unwrap_or_default();
+        let (kind, body) = apps::fetch(&app.files().ok()?, &app.data, &id, &files::unescape(path)?).ok()?;
+        Some((kind, body, apps::rules(&format!("http://{host}"), ticket, &net)))
+    });
+    let Some((kind, body, rules)) = found else { let _ = r.respond(Response::from_string("Not found.").with_status_code(404)); return };
+    // The app has no address of its own, so its own files need this to load.
+    let h = vec![header("Content-Type", kind), header("X-Content-Type-Options", "nosniff"), header("Cache-Control", "no-store"),
+        header("Content-Security-Policy", &rules), header("Referrer-Policy", "no-referrer"), header("X-DNS-Prefetch-Control", "off"), header("Access-Control-Allow-Origin", "*")];
+    let _ = match body {
+        apps::Body::Page(p) => { let n = p.len(); r.respond(Response::new(200.into(), h, std::io::Cursor::new(p.into_bytes()), Some(n), None)) }
+        apps::Body::File(f, size) => r.respond(Response::new(200.into(), h, f, Some(size as usize), None)),
+    };
+}
+
 fn serve(house: &House, mut r: Request) {
     if trusted(&r) && r.method() == &Method::Get {
         if let Some(q) = r.url().strip_prefix("/api/file?t=").map(String::from) { return send_file(house, r, &q); }
+        if let Some(p) = r.url().strip_prefix("/app/").map(String::from) { return send_app(house, r, &p); }
     }
     let reply = |code: u16, kind: &str, body: String| Response::from_string(body).with_status_code(code)
         .with_header(header("Content-Type", kind)).with_header(header("Cache-Control", "no-store"))
@@ -501,7 +593,9 @@ fn serve(house: &House, mut r: Request) {
     let out = if !trusted(&r) { reply(403, js, json!({"error": "Not allowed."}).to_string()) } else {
         match (r.method().clone(), r.url()) {
             // The page itself holds nothing private. Everything below needs someone signed in.
-            (Method::Get, "/") => reply(200, "text/html; charset=utf-8", SCREEN.into()),
+            (Method::Get, "/") => reply(200, "text/html; charset=utf-8", SCREEN.into())
+                // An app can't take its frame to another website, which would let it send things out.
+                .with_header(header("Content-Security-Policy", "frame-src 'self'; object-src 'none'; base-uri 'none'")),
             (Method::Post, "/api/unlock" | "/api/setup") => {
                 let mut body = String::new();
                 let _ = r.as_reader().take(4096).read_to_string(&mut body);
@@ -527,8 +621,9 @@ fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request
     match (r.method().clone(), r.url()) {
             (Method::Get, "/api/state") => {
                 let conf = fs::read_to_string(&app.conf).unwrap_or_default();
+                let mine = app.apps();
                 let s = app.lock();
-                (200, json!({"agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "team": s.team, "main": s.main, "ais": AIS.iter().map(|a| json!({"id": a.0, "name": a.1, "ready": a.2})).collect::<Vec<_>>(), "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
+                (200, json!({"apps": mine, "web": web::running(), "agents": s.agents.iter().take(30).collect::<Vec<_>>(), "log": s.log, "team": s.team, "main": s.main, "ais": AIS.iter().map(|a| json!({"id": a.0, "name": a.1, "ready": a.2})).collect::<Vec<_>>(), "conf": conf, "system": system(), "wifi": wifi::status(), "bluetooth": bluetooth::status(), "lock": {"on": me.locked(), "idle": me.idle, "me": me.id, "name": me.name, "owner": me.id == people::OWNER, "people": house.people.list()}}).to_string())
             }
             (Method::Post, "/api/command") => {
                 let mut body = String::new();
@@ -542,6 +637,13 @@ fn signed_in(house: &House, me: &people::Person, app: &Arc<App>, r: &mut Request
                 let path = files::unescape(&u["/api/upload?path=".len()..]).unwrap_or_default();
                 let done = app.files().and_then(|f| f.add(&path, r.as_reader()));
                 (200, match done { Ok(n) => { let mut s = app.lock(); s.log.insert(0, format!("files.add \"{n}\"")); s.log.truncate(30); app.save(&s); json!({"name": n}) } Err(e) => json!({"error": e}) }.to_string())
+            }
+            (Method::Post, u) if u.starts_with("/api/app-save?app=") => {
+                let id = files::unescape(&u["/api/app-save?app=".len()..]).unwrap_or_default();
+                let mut body = vec![];
+                let done = r.as_reader().take(apps::SAVED + 1).read_to_end(&mut body).map_err(|e| e.to_string())
+                    .and_then(|_| apps::save(&app.files()?, &app.data, &id, &body));
+                (200, match done { Ok(()) => json!({}), Err(e) => json!({"error": e}) }.to_string())
             }
             (Method::Post, "/api/voice") => {
                 let mut wav = vec![];
@@ -587,6 +689,8 @@ mod tests {
     #[test]
     fn names() {
         assert_eq!(title("build me a quiz game about space"), "Quiz game");
+        assert_eq!(title("build me a weather app where I type a city"), "Weather app");
+        assert_eq!(title("Build me an app that counts"), "App");
         assert_eq!(title("../../etc"), "Etc");
         assert_eq!(slug("../Quiz  Game!"), "quiz-game");
         assert_eq!(title("Build a counter. First run it"), "Counter");

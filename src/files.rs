@@ -18,7 +18,7 @@ pub struct Gone { pub id: String, pub from: String }
 #[derive(Debug, PartialEq)]
 pub enum Seen { Text(String), Picture, Other }
 
-pub struct Files { root: Dir, bin: PathBuf }
+pub struct Files { root: Dir, bin: PathBuf, saves: PathBuf }
 
 /// Only plain names, joined by "/". No "..", and nothing from the top of the disk.
 fn plain(path: &str) -> Result<PathBuf, String> {
@@ -39,7 +39,7 @@ impl Files {
     pub fn new(projects: &Path, data: &Path) -> Result<Files, String> {
         let bin = data.join("trash");
         fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
-        Ok(Files { root: Dir::open_ambient_dir(projects, ambient_authority()).map_err(|e| e.to_string())?, bin })
+        Ok(Files { root: Dir::open_ambient_dir(projects, ambient_authority()).map_err(|e| e.to_string())?, bin, saves: data.join("saves") })
     }
 
     pub fn list(&self, path: &str) -> Result<(Vec<Item>, usize), String> {
@@ -97,6 +97,9 @@ impl Files {
         Err("There are too many files with that name.".into())
     }
 
+    /// Where an app's saved data is, if `p` is a whole project.
+    fn saved(&self, p: &Path) -> Option<PathBuf> { (p.components().count() == 1).then(|| self.saves.join(format!("{}.json", p.to_string_lossy()))) }
+
     fn slot(&self, id: &str) -> Result<PathBuf, String> {
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) { return Err("That isn't in the trash.".into()); }
         Ok(self.bin.join(id))
@@ -112,7 +115,31 @@ impl Files {
         let from = p.to_string_lossy().into_owned();
         let to = Dir::open_ambient_dir(&slot, ambient_authority()).map_err(fail)?;
         fs::write(slot.join("record.json"), serde_json::to_vec(&Gone { id, from }).unwrap_or_default()).map_err(fail)?;
-        self.root.rename(&p, &to, "item").map_err(|e| { let _ = fs::remove_file(slot.join("record.json")); let _ = fs::remove_dir(&slot); fail(e) })
+        self.root.rename(&p, &to, "item").map_err(|e| { let _ = fs::remove_file(slot.join("record.json")); let _ = fs::remove_dir(&slot); fail(e) })?;
+        // An app's data goes with it, so a new app with the same name starts empty.
+        if let Some(d) = self.saved(&p) { let _ = fs::rename(d, slot.join("saved.json")); }
+        Ok(())
+    }
+
+    /// Files and folders whose path has every word of `name` in it.
+    pub fn find(&self, name: &str) -> Vec<String> {
+        let words: Vec<String> = name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect();
+        let (mut found, mut left, mut todo) = (vec![], 20_000, vec![(PathBuf::new(), 0)]);
+        while let Some((dir, deep)) = todo.pop() {
+            let Ok(items) = self.root.read_dir(if deep == 0 { Path::new(".") } else { &dir }) else { continue };
+            for e in items.flatten() {
+                left -= 1;
+                if left == 0 || found.len() >= 40 { return found; }
+                let (Ok(n), Ok(m)) = (e.file_name().into_string(), e.metadata()) else { continue };
+                if n.starts_with('.') || n == "node_modules" || !(m.is_dir() || m.is_file()) { continue; }
+                let p = dir.join(&n);
+                let t = p.to_string_lossy().into_owned();
+                let low = t.to_lowercase();
+                if !words.is_empty() && words.iter().all(|w| low.contains(w)) { found.push(t); }
+                if m.is_dir() && deep < 8 { todo.push((p, deep + 1)); }
+            }
+        }
+        found
     }
 
     pub fn trashed(&self) -> Vec<Gone> {
@@ -129,6 +156,7 @@ impl Files {
         if self.root.symlink_metadata(&to).is_ok() { return Err(format!("There's already something at {}. Move it first.", g.from)); }
         if let Some(up) = to.parent().filter(|u| !u.as_os_str().is_empty()) { self.root.create_dir_all(up).map_err(gone)?; }
         Dir::open_ambient_dir(&slot, ambient_authority()).and_then(|d| d.rename("item", &self.root, &to)).map_err(|e| format!("I couldn't put that back: {e}"))?;
+        if let Some(d) = self.saved(&to) { let _ = fs::create_dir_all(&self.saves).and_then(|_| fs::rename(slot.join("saved.json"), d)); }
         let _ = fs::remove_file(slot.join("record.json"));
         let _ = fs::remove_dir(&slot);
         Ok(g.from)
@@ -166,6 +194,8 @@ mod tests {
         for p in ["../secret.txt", "game/../../secret.txt", "/etc/passwd", "game/abs.txt", "game/rel.txt", "game/up/secret.txt", "game/up", "", "game\0", "game"] { assert!(f.read(p).is_err(), "{p}"); }
         assert!(f.list("game/up").is_err() && f.list("..").is_err() && f.add("game/up/x.txt", &mut &b"x"[..]).is_err());
         assert!(!d.join("x.txt").exists());
+        assert_eq!(f.find("A game txt"), ["game/a.txt"]);
+        assert!(f.find("secret").is_empty() && f.find("").is_empty());
         // Trashing a link moves the link, never what it leads to.
         f.trash("game/up").unwrap();
         assert!(d.join("secret.txt").exists() && f.read("game/a.txt") == Ok(Seen::Text("hello".into())));

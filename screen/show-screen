@@ -1,7 +1,9 @@
 #!/bin/sh
 # Shows the agentos screen, and nothing else, in a full-screen browser.
 URL=http://127.0.0.1:7777/
+# Tells agentos where to open the web browser.
+echo "$WAYLAND_DISPLAY" > "$XDG_RUNTIME_DIR/agentos-display"
 until curl -s -m 2 -o /dev/null "$URL"; do sleep 0.5; done
 exec chromium --ozone-platform=wayland --kiosk --no-first-run --noerrdialogs --disable-session-crashed-bubble \
   --password-store=basic --disable-features=Translate,MediaRouter --disable-sync --disable-background-networking \
-  --user-data-dir="$HOME/.local/share/agentos/browser" $AGENTOS_BROWSER_FLAGS "$URL"
+  --user-data-dir="$HOME/.local/share/agentos/browser" $AGENTOS_BROWSER_FLAGS "$URL#pi"

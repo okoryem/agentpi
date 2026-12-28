@@ -1,6 +1,7 @@
 {
   "URLBlocklist": ["*"],
   "URLAllowlist": ["http://127.0.0.1:7777"],
+  "WebRtcIPHandling": "disable_non_proxied_udp",
   "PasswordManagerEnabled": false,
   "MetricsReportingEnabled": false,
   "BrowserSignin": 0

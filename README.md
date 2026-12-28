@@ -12,6 +12,8 @@ The goal is an operating system designed for AI to control: one short list of co
 - Leave the mic on: it acts when you pause, and "never mind" takes it back. There's no wake word, so it reacts to requests from anyone nearby.
 - Say yes once and an agent can change files and run offline commands in its project until that job ends. You can say it out loud. Internet access is asked about each time, and needs a click
 - Choose who you talk to: the small built-in AI, or Claude ("switch the main model to Claude"). Claude remembers the conversation and picks from a fixed list of commands. What you say is then sent to Anthropic, including anything an always-on mic picks up
+- Make your own apps by asking ("build me a timer app"), then open them by name. They remember their data, and an open app updates itself when an agent changes it
+- Only the basics are built in: Files, Settings, Activity and Apps. Everything else is meant to be made by you. Firefox opens websites on a monitor; from another computer they open in your own browser
 - Stop an agent and everything it started
 - See, undo and restore the files an agent changed
 - Say things your own way: a small built-in AI (Qwen3 0.6B) runs on the Pi and works out which command you meant
@@ -23,6 +25,24 @@ The goal is an operating system designed for AI to control: one short list of co
 - Share it: each person has their own projects, agents, history and look, with a password of any length or none
 - Restyle the screen by typing ("make the glass darker") or by editing `screen.conf`
 
+## Apps the AI can use
+
+An app is a folder with an `index.html`. Agents also give each one a list of commands, so the main AI can use it in one step instead of hunting for buttons:
+
+```json
+{"commands": [{"name": "start", "about": "Start a countdown", "takes": {"seconds": "whole number, 1 or more"}}]}
+```
+
+That's `app.json`. The page connects each command with `agentos.on('start', ({seconds}) => { …; return 'Timer set for 30 seconds.' })`, and the sentence it returns is read aloud. Say "set a 30-second timer" and Claude runs it, opening the app if needed. For apps without commands, Claude reads the page's controls as text and presses them. The built-in AI can only open and close apps.
+
+What's in the open app is sent to Anthropic when Claude is your main AI and works with it. For an app that uses websites, Claude only sees the page in steps where it can do nothing but use that app, so text from a website can't start agents or change settings in that step.
+
+## What Claude can do with the built-in parts
+
+When Claude is your main AI, it can look things up and answer you: memory and activity, sound, Wi-Fi, Bluetooth, the trash, and your files by name or content. It can also show files, connect saved Bluetooth devices, choose where sound plays and lock the screen. Trashing a file, forgetting a device, restarting and shutting down ask you first. Passwords, joining networks, internet permission and people stay yours to do.
+
+Claude only reads a file when it needs it for something you asked, and what it reads is sent to Anthropic. A file or website could contain fake orders, so after reading one, the screen itself gets stricter: starting an agent or opening a website needs your yes, and Claude can't type into apps that go online after it has read a file. Say "start a new conversation" to clear that.
+
 ## Safety
 
 Every command an agent runs, and the Git behind undo, stays inside a wall made with [bubblewrap](https://github.com/containers/bubblewrap):
@@ -32,9 +52,13 @@ Every command an agent runs, and the Git behind undo, stays inside a wall made w
 - When it ends, everything it started ends too.
 - If the wall can't start, commands don't run.
 
+Apps run in a frame that the browser keeps apart from the screen. An app can't read or press anything outside itself, see your files or other apps, or use the commands. It's offline until you allow each website it asks for.
+
 Known limits:
 
 - **Claude Code itself runs outside the wall**, because it needs your sign-in and the internet. Its file tools are held to the project by `src/policy.rs` instead.
+- An app you allow to use a website can send that site anything you type into the app. Apps are also denied WebRTC, but by a script inside the page, so an app built to get around that might reach the internet.
+- While Firefox is open on the monitor, the screen doesn't lock by itself.
 - The wall shares the Pi's Linux kernel, so a kernel bug could get through it. It isn't as strong as a separate machine.
 - A command you allow online can send out anything in its project, and can reach other devices on your home network.
 - Memory and disk use aren't limited yet, so a runaway command could slow or fill the Pi.
@@ -70,13 +94,13 @@ cp pi.conf.example pi.conf    # fill in your Pi's login and key
 ./open-screen.command
 ```
 
-For voice, run `./install-voice.sh`. It downloads about 100 MB and builds whisper.cpp on the Pi, which takes several minutes. Recordings go from your browser to the Pi, are never saved, and go nowhere else. What you say is only put in the type bar: you press Go, and risky actions still ask. Spoken replies use your browser's own voices.
+For voice, run `./install-voice.sh`. It downloads about 100 MB and builds whisper.cpp on the Pi, which takes several minutes. Recordings go from your browser to the Pi, are never saved, and go nowhere else. What you say is acted on when you pause, and risky actions still ask. Spoken replies use your browser's own voices.
 
 For sound and Bluetooth, run `./install-sound.sh`. It asks for your Pi password and installs PipeWire. The Pi stays hidden from other Bluetooth devices, and only accepts new ones while you're pairing. Keyboards that need a code typed to pair don't work yet.
 
 To use it on a monitor, run `./install-screen.sh` too. It asks for your Pi password, then:
 
-- installs a full-screen display program and a Chromium that can only open this screen
+- installs a full-screen display program, a Chromium that can only open this screen, and Firefox for websites
 - opens the screen on any monitor connected to the Pi, now and at every start
 - hides most startup text, keeping copies of `cmdline.txt` and `config.txt` ending in `.before-agentos`
 - lets your user restart, shut down and change Wi-Fi without a password
@@ -101,6 +125,9 @@ To keep it running when you're logged out without the monitor setup, run `loginc
 | `src/sound.rs`, `src/bluetooth.rs` | Volume, speakers and Bluetooth devices |
 | `sound/` | Sets up sound and Bluetooth on the Pi |
 | `src/people.rs` | Who can use it, passwords and locking |
+| `src/apps.rs`, `src/shim.js` | Your apps: serving them, their rules and saved data |
+| `src/web.rs` | Firefox on the monitor |
+| `src/activity.rs` | What the computer is busy with |
 | `src/files.rs` | Browsing projects, and the trash |
 | `src/wifi.rs` | Finding and joining Wi-Fi networks |
 | `src/screen.html` | The whole screen |
@@ -108,7 +135,7 @@ To keep it running when you're logged out without the monitor setup, run `loginc
 
 On the Pi, the owner's projects live in `~/projects`, the look in `~/.config/agentos/screen.conf`, and state and undo history in `~/.local/share/agentos`. Everyone else's are in `~/people`.
 
-Run the tests with `cargo test`. They cover path checks, permission levels, command quoting, naming, undo, files and passwords. The wall, the agent runner and the screen have only been tested by hand.
+Run the tests with `cargo test`. They cover path checks, permission levels, command quoting, naming, undo, files, apps and passwords. The wall, the agent runner and the screen have only been tested by hand.
 
 ## Next
 

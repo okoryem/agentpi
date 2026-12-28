@@ -1,0 +1,14 @@
+{
+  "policies": {
+    "BlockAboutConfig": true,
+    "DisableFirefoxStudies": true,
+    "DisableProfileImport": true,
+    "DisableTelemetry": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "UserMessaging": { "SkipOnboarding": true, "ExtensionRecommendations": false, "FeatureRecommendations": false, "MoreFromMozilla": false },
+    "WebsiteFilter": { "Block": ["file:///*", "*://localhost/*", "*://127.0.0.1/*"] }
+  }
+}
