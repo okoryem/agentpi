@@ -14,13 +14,17 @@ wireplumber.profiles = {
   main = { monitor.bluez.seat-monitoring = disabled }
 }
 C
-rfkill unblock bluetooth || true
-systemctl enable --quiet --now bluetooth
-bluetoothctl power on || true
-loginctl enable-linger "$U"
-as() { sudo -u "$U" XDG_RUNTIME_DIR=/run/user/$ID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$ID/bus "$@"; }
-as systemctl --user daemon-reload
-as systemctl --user enable --quiet pipewire.socket pipewire-pulse.socket wireplumber.service
-as systemctl --user restart pipewire.service wireplumber.service pipewire-pulse.service
+systemctl enable --quiet bluetooth
+systemctl --global enable --quiet pipewire.socket pipewire-pulse.socket wireplumber.service
+install -d /var/lib/systemd/linger; touch "/var/lib/systemd/linger/$U"
+if [ -d /run/systemd/system ]; then # skipped while building an image
+  rfkill unblock bluetooth || true
+  systemctl start bluetooth
+  bluetoothctl power on || true
+  loginctl enable-linger "$U"
+  as() { sudo -u "$U" XDG_RUNTIME_DIR=/run/user/$ID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$ID/bus "$@"; }
+  as systemctl --user daemon-reload
+  as systemctl --user restart pipewire.service wireplumber.service pipewire-pulse.service
+fi
 echo
 echo "AGENTOS SOUND INSTALLED"

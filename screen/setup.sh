@@ -13,10 +13,10 @@ install -m 644 99-agentos-screen.rules /etc/udev/rules.d/99-agentos-screen.rules
 sed "s/AGENTOS_USER/$U/" 90-agentos.rules > /etc/polkit-1/rules.d/90-agentos.rules
 chmod 644 /etc/polkit-1/rules.d/90-agentos.rules
 sed "s/AGENTOS_USER/$U/" agentos-screen.service > /etc/systemd/system/agentos-screen.service
-systemctl daemon-reload
-udevadm control --reload
+LIVE=; [ -d /run/systemd/system ] && LIVE=1 # empty while building an image
+[ -z "$LIVE" ] || { systemctl daemon-reload; udevadm control --reload; }
 systemctl enable --quiet agentos-screen.service
-loginctl enable-linger "$U"
+install -d /var/lib/systemd/linger; touch "/var/lib/systemd/linger/$U"
 # A quieter start: no scrolling text or rainbow square. The originals are kept.
 C=/boot/firmware/cmdline.txt; G=/boot/firmware/config.txt
 if [ -f $C ] && ! grep -qw quiet $C; then
@@ -28,6 +28,6 @@ if [ -f $G ] && ! grep -q '^disable_splash=1' $G; then
   cp -n $G $G.before-agentos
   printf '\n[all]\ndisable_splash=1\n' >> $G
 fi
-systemctl start agentos-screen.service || true
+[ -z "$LIVE" ] || systemctl start agentos-screen.service || true
 echo
 echo "AGENTOS SCREEN INSTALLED"

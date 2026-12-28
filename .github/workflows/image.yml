@@ -1,0 +1,51 @@
+name: Build the Raspberry Pi image
+on:
+  workflow_dispatch:
+  push:
+    branches: [image]
+permissions:
+  contents: read
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BASE: https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2026-12-24/2026-12-24-raspios-trixie-arm64-lite.img.xz
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Test and build agentos
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          cargo test --locked
+          cargo build --locked --release --target aarch64-unknown-linux-musl
+          cargo vendor --locked "$RUNNER_TEMP/crates" > /dev/null
+          mkdir licenses
+          (cd "$RUNNER_TEMP/crates" && find . -maxdepth 2 -type f \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) | cpio -pdm --quiet "$GITHUB_WORKSPACE/licenses")
+          curl -fsSL -o licenses/Qwen3-LICENSE https://huggingface.co/Qwen/Qwen3-0.6B/resolve/main/LICENSE
+          curl -fsSL -o licenses/llama.cpp-LICENSE https://raw.githubusercontent.com/ggml-org/llama.cpp/master/LICENSE
+          curl -fsSL -o licenses/whisper.cpp-LICENSE https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/LICENSE
+          curl -fsSL -o licenses/whisper-LICENSE https://raw.githubusercontent.com/openai/whisper/main/LICENSE
+      - name: Get Raspberry Pi OS Lite and check it
+        run: |
+          curl -fsSL --retry 5 -O "$BASE"; curl -fsSL "$BASE.sha256" | sha256sum -c
+          xz -dT0 "$(basename "$BASE")"; mv ./*-raspios-*.img agentos-pi.img
+      - name: Build the image
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq systemd-container parted
+          sudo image/build.sh agentos-pi.img target/aarch64-unknown-linux-musl/release/agentos licenses
+      - name: Start it and check it
+        run: sudo image/test.sh agentos-pi.img
+      - name: Compress
+        run: |
+          xz -T0 -6 agentos-pi.img; sha256sum agentos-pi.img.xz | tee agentos-pi.img.xz.sha256; ls -lh agentos-pi.img.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentos-pi-image
+          path: agentos-pi.img.xz*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
